@@ -42,7 +42,14 @@ except Exception as e:
     print(f"Error loading models: {e}")
 
 # MediaPipe hands setup - Thread-local pooling for 100+ concurrent users with 0 lock contention
-mp_hands = mp.solutions.hands
+try:
+    mp_hands = mp.solutions.hands
+except (AttributeError, Exception):
+    try:
+        import mediapipe.python.solutions.hands as mp_hands
+    except Exception as e:
+        print(f"Warning: Failed to import mediapipe hands solutions: {e}")
+        mp_hands = None
 _thread_local = threading.local()
 
 def get_thread_hands():
