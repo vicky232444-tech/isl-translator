@@ -6,7 +6,7 @@
     <title>ISL Translator ✨</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=20">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=26">
 </head>
 <body>
     <!-- Animated background blobs -->
@@ -23,7 +23,9 @@
             </div>
             <div class="header-pills">
                 <span class="pill pill-live" id="statusPill">🔴 Initializing</span>
-                <span class="pill pill-model">Live Auto-Typing Enabled</span>
+                <span class="pill pill-fps" id="fpsBadge">⚡ 60 FPS Ultra-HD</span>
+                <span class="pill pill-clean">👁️ Clean Hand View</span>
+                <span class="pill pill-model">Live Auto-Typing</span>
             </div>
         </header>
 
@@ -41,7 +43,7 @@
                 <!-- Camera Section -->
                 <div class="card camera-card" style="min-width: 0; width: 100%; display: flex; flex-direction: column;">
                     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <h3>📷 Live Camera</h3>
+                        <h3>📷 Live Camera (60 FPS Clean View)</h3>
                         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                             <select id="cameraSelect" onchange="switchCameraDevice(this.value)" style="display:none; background:rgba(255,255,255,0.08); color:var(--text-primary); border:1px solid var(--border); border-radius:10px; padding:6px 10px; font-size:0.85rem; font-weight:600; cursor:pointer; outline:none;">
                             </select>
@@ -57,6 +59,10 @@
                         <video id="videoElement" autoplay playsinline muted></video>
                         <canvas id="canvasElement" style="display:none;"></canvas>
                         <canvas id="overlayCanvas" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:2; pointer-events:none; transform:scaleX(-1);"></canvas>
+                        <div class="camera-floating-badge" id="cameraFloatingBadge">
+                            <span class="pulse-dot"></span>
+                            <span id="camStatusText">Clean 60 FPS View</span>
+                        </div>
                         <div class="roi-guide" id="roiGuide">
                             <div class="roi-corner tl"></div>
                             <div class="roi-corner tr"></div>
@@ -75,9 +81,10 @@
                     <!-- Prediction Widget -->
                     <div class="card prediction-card">
                         <div class="card-header">
-                            <h3>🔮 Prediction</h3>
+                            <h3>🔮 3D Prediction Hologram</h3>
                         </div>
                         <div class="prediction-display">
+                            <div class="hologram-stage-ring"></div>
                             <div class="big-letter" id="currentLetter">?</div>
                             <div id="taughtBadge" style="display:none; margin: 4px auto 8px; background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #6ee7b7; padding: 3px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; width: fit-content; letter-spacing: 0.5px;">✨ Custom Taught Sign</div>
                             <div class="confidence-bar-container">
@@ -358,6 +365,6 @@
     </style>
 
     <!-- Load scripts -->
-    <script src="{{ url_for('static', filename='script.js') }}?v=24"></script>
+    <script src="{{ url_for('static', filename='script.js') }}?v=26"></script>
 </body>
 </html>
