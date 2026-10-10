@@ -1171,7 +1171,37 @@ async function loadTaughtSigns() {
                 chip.onclick = () => insertQuickPhrase(cleanDisplay);
                 container.appendChild(chip);
             });
+            // Auto-save to browser localStorage for permanent client-side persistence
+            try {
+                fetch('/export_brain')
+                    .then(r => r.json())
+                    .then(brain => {
+                        if (brain && brain.taught_signs && brain.taught_signs.length > 0) {
+                            localStorage.setItem('isl_permanent_brain', JSON.stringify(brain));
+                        }
+                    }).catch(() => {});
+            } catch(e) {}
         } else {
+            // Self-healing: If server restarted and lost custom signs, check localStorage
+            try {
+                const cachedBrain = localStorage.getItem('isl_permanent_brain');
+                if (cachedBrain) {
+                    const parsed = JSON.parse(cachedBrain);
+                    if (parsed.taught_signs && parsed.taught_signs.length > 0) {
+                        console.log("Restoring taught signs from persistent browser storage...");
+                        fetch('/import_brain', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: cachedBrain
+                        }).then(r => r.json()).then(res => {
+                            if (res.status === 'success') {
+                                loadTaughtSigns();
+                            }
+                        }).catch(() => {});
+                        return;
+                    }
+                }
+            } catch (e) {}
             container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">None taught yet. Click \'Teach AI\' to add any word or sentence!</span>';
         }
     } catch (err) {

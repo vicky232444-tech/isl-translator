@@ -44,6 +44,25 @@ def save_user_taught_sign(label):
     except Exception as e:
         print(f"Notice saving taught sign: {e}")
 
+def auto_sync_to_github():
+    """Silently commits and pushes dataset & model updates to GitHub in background so Render and all devices are permanently up to date."""
+    try:
+        import subprocess
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        check = subprocess.run(['git', 'status', '--porcelain'], cwd=base_dir, capture_output=True, text=True, timeout=5)
+        if check.returncode == 0:
+            files_to_sync = ['landmarks_dataset.csv', 'landmark_model.pkl', 'landmark_labels.json', 'user_taught_signs.json']
+            subprocess.run(['git', 'add'] + files_to_sync, cwd=base_dir, capture_output=True, timeout=10)
+            commit = subprocess.run(['git', 'commit', '-m', 'Auto-save permanent taught signs to GitHub repository'], cwd=base_dir, capture_output=True, text=True, timeout=10)
+            if commit.returncode == 0 or 'nothing to commit' not in commit.stdout.lower():
+                push = subprocess.run(['git', 'push', 'origin', 'main'], cwd=base_dir, capture_output=True, text=True, timeout=40)
+                if push.returncode == 0:
+                    print("✅ [PERMANENT CLOUD SYNC] Successfully pushed taught signs to GitHub & Render!")
+                else:
+                    print(f"Notice during git push: {push.stderr}")
+    except Exception as e:
+        print(f"Notice during background auto-sync to GitHub: {e}")
+
 def load_models():
     global landmark_model, landmark_labels
     
@@ -386,6 +405,9 @@ def retrain():
             json.dump({'labels': list(labels), 'mapping': mapping}, f)
             
         load_models()
+        # Trigger background auto-sync to GitHub for permanent cloud deployment
+        threading.Thread(target=auto_sync_to_github, daemon=True).start()
+        
         return jsonify({
             'status': 'success',
             'samples': len(df_balanced),
