@@ -2,9 +2,10 @@
 Production Multi-Threaded WSGI Server for ISL Translator
 Configured for 100+ concurrent real-time users.
 """
+import os
+import sys
 from waitress import serve
 from app import app
-import sys
 
 if __name__ == '__main__':
     print("=" * 60)
@@ -12,7 +13,6 @@ if __name__ == '__main__':
     threads = int(os.environ.get('WEB_THREADS', 4))
     print(f"  Workers: {threads} Concurrent Threads | Queue: 1024")
     # Support Render Cloud (port 10000), local dev (port 5000), and custom $PORT
-    import os
     port_env = os.environ.get('PORT')
     candidate_ports = []
     if port_env:
