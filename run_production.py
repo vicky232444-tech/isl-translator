@@ -10,13 +10,15 @@ if __name__ == '__main__':
     print("=" * 60)
     print("  ISL Translator - Production WSGI Server (Waitress)")
     print("  Workers: 32 Concurrent Threads | Queue: 1024")
-    print("  Listening on: http://0.0.0.0:5000 (Local & LAN)")
+    import os
+    port = int(os.environ.get('PORT', 5000))
+    print(f"  Listening on: http://0.0.0.0:{port} (Local & Cloud)")
     print("=" * 60)
     sys.stdout.flush()
     serve(
         app,
         host='0.0.0.0',
-        port=5000,
+        port=port,
         threads=32,
         backlog=1024,
         channel_timeout=120,
