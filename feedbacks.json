@@ -1,0 +1,34 @@
+[
+  {
+    "id": "fb_1791665755053",
+    "name": "Vicky",
+    "rating": 5,
+    "category": "Speed & FPS",
+    "message": "Super smooth!",
+    "date": "2026-10-11 02:25"
+  },
+  {
+    "id": "fb_1",
+    "name": "Aarav Sharma (Student)",
+    "rating": 5,
+    "category": "Speed & 60 FPS",
+    "message": "The 60 FPS camera feed is extremely smooth and responsive. Recognition of daily signs like Hello, Thank You, and Please happens in real-time without delay!",
+    "date": "2026-10-10 18:30"
+  },
+  {
+    "id": "fb_2",
+    "name": "Dr. Sunita Rao (Educator)",
+    "rating": 5,
+    "category": "Natural Voice & Audio",
+    "message": "Natural human voice pronunciation makes it very pleasant for students learning Indian Sign Language. Clean hand view with no intrusive dots is great.",
+    "date": "2026-10-10 15:15"
+  },
+  {
+    "id": "fb_3",
+    "name": "Kunal Mehrotra",
+    "rating": 5,
+    "category": "Mobile / Desktop Experience",
+    "message": "Both mobile and desktop layouts look modern and futuristic. The sentence communicator with quick word chips is super handy.",
+    "date": "2026-10-09 21:40"
+  }
+]
