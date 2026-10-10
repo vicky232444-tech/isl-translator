@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISL Translator ✨</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=20">
+</head>
+<body>
+    <!-- Animated background blobs -->
+    <div class="bg-blob blob-1"></div>
+    <div class="bg-blob blob-2"></div>
+    <div class="bg-blob blob-3"></div>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="logo">
+                <span class="logo-icon">✋</span>
+                <h1>ISL <span class="gradient-text">Translator</span></h1>
+            </div>
+            <div class="header-pills">
+                <span class="pill pill-live" id="statusPill">🔴 Initializing</span>
+                <span class="pill pill-model">Live Auto-Typing Enabled</span>
+            </div>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav class="tabs">
+            <button class="tab active" data-tab="translator">📷 Live Camera & Translator</button>
+            <button class="tab" data-tab="dictionary">📖 Dictionary</button>
+            <button class="tab" data-tab="learn">🎬 Learn ISL (Videos)</button>
+            <button class="tab" data-tab="about">ℹ️ About</button>
+        </nav>
+
+        <!-- Translator Tab -->
+        <div class="tab-content active" id="tab-translator">
+            <div class="translator-grid">
+                <!-- Camera Section -->
+                <div class="card camera-card" style="min-width: 0; width: 100%; display: flex; flex-direction: column;">
+                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <h3>📷 Live Camera</h3>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <select id="cameraSelect" onchange="switchCameraDevice(this.value)" style="display:none; background:rgba(255,255,255,0.08); color:var(--text-primary); border:1px solid var(--border); border-radius:10px; padding:6px 10px; font-size:0.85rem; font-weight:600; cursor:pointer; outline:none;">
+                            </select>
+                            <button class="btn btn-sm" id="flipCamBtn" onclick="toggleFacingMode()" style="background:rgba(59,130,246,0.15); color:#93c5fd; border:1px solid rgba(59,130,246,0.3); padding:0.4rem 0.8rem; font-size:0.85rem;" title="Switch between Front and Back Camera">
+                                <span id="flipBtnText">🔄 Back Camera</span>
+                            </button>
+                            <button class="btn btn-sm btn-outline" id="toggleCam">
+                                <span id="camBtnText">Start Camera</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="video-wrapper" style="min-height: 420px; height: 450px;">
+                        <video id="videoElement" autoplay playsinline muted></video>
+                        <canvas id="canvasElement" style="display:none;"></canvas>
+                        <canvas id="overlayCanvas" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:2; pointer-events:none; transform:scaleX(-1);"></canvas>
+                        <div class="roi-guide" id="roiGuide">
+                            <div class="roi-corner tl"></div>
+                            <div class="roi-corner tr"></div>
+                            <div class="roi-corner bl"></div>
+                            <div class="roi-corner br"></div>
+                            <span class="roi-label">Show Sign Here</span>
+                        </div>
+                        <div class="video-overlay" id="videoOverlay">
+                            <button class="btn btn-primary btn-lg" onclick="startCamera()">Enable Camera</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Controls Section -->
+                <div class="controls-column">
+                    <!-- Prediction Widget -->
+                    <div class="card prediction-card">
+                        <div class="card-header">
+                            <h3>🔮 Prediction</h3>
+                        </div>
+                        <div class="prediction-display">
+                            <div class="big-letter" id="currentLetter">?</div>
+                            <div class="confidence-bar-container">
+                                <div class="confidence-bar" id="confidenceBar" style="width: 0%"></div>
+                            </div>
+                            <p class="confidence-text"><span id="confidence">0</span>% confident</p>
+                            <p class="auto-type-status" id="autoTypeStatus">Hold to auto-type...</p>
+                        </div>
+                    </div>
+
+                    <!-- Text Section (Sentence Communicator) -->
+                    <div class="card text-card">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                            <h3>💬 Sentence Communicator</h3>
+                            <button class="pill" id="modeToggleBtn" style="cursor:pointer; background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#93c5fd;" onclick="toggleSpeechMode()">
+                                🗣️ Mode: <span id="modeLabel">Sentences & Words</span>
+                            </button>
+                        </div>
+
+                        <!-- Quick Phrase Chips -->
+                        <div class="quick-phrases-bar">
+                            <span class="phrases-label">⚡ Daily Words:</span>
+                            <div class="phrases-scroll">
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Hello!')">👋 Hello</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Hey!')">✋ Hey</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Everyone!')">👥 Everyone</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Thank you!')">🙏 Thank you</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('How are you?')">😊 How are you?</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Yes')">👍 Yes</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('No')">👎 No</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Please')">🤝 Please</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Please help me.')">🆘 Help me</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('I need water.')">💧 Water</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Food')">🍲 Food</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Friend')">👫 Friend</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('I love you.')">❤️ Love you</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Good morning!')">☀️ Good morning</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Good night!')">🌙 Good night</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Sorry!')">🙏 Sorry</button>
+                                <button class="phrase-chip" onclick="insertQuickPhrase('Nice to meet you.')">🤝 Nice to meet you</button>
+                            </div>
+                        </div>
+
+                        <!-- Word Suggestions / Autocomplete -->
+                        <div class="word-suggestions" id="wordSuggestionsBar" style="display:none;">
+                            <span class="phrases-label">💡 Suggestion:</span>
+                            <div id="wordSuggestionsList" class="phrases-scroll"></div>
+                        </div>
+
+                        <div class="text-display" id="textDisplay">
+                            <span class="placeholder-text">Signed letters form words and sentences here...</span>
+                        </div>
+
+                        <!-- Speech Settings & Status Bar -->
+                        <div class="sentence-status-bar">
+                            <label class="auto-speak-toggle">
+                                <input type="checkbox" id="autoSpeakCheckbox" checked>
+                                <span>🔊 Auto-speak on space / pause</span>
+                            </label>
+                            <span id="sentenceWordCount" style="color:var(--text-muted); font-size:0.85rem;">0 words</span>
+                        </div>
+
+                        <div class="controls-grid">
+                            <button class="btn btn-secondary" id="addSpaceBtn">⎵ Space (Finish Word)</button>
+                            <button class="btn btn-warning" id="undoBtn">↩️ Undo</button>
+                            <button class="btn btn-danger" id="clearBtn">🗑️ Clear</button>
+                            <button class="btn btn-accent" id="speakSentenceBtn" style="background:var(--gradient-1); box-shadow: 0 6px 0px #7c3aed, 0 10px 15px rgba(139,92,246,0.4);" onclick="speakFullSentence()">
+                                📢 Speak Sentence
+                            </button>
+                            <button class="btn btn-primary btn-wide" onclick="openTeachModal()" style="background:var(--gradient-3); border:none; grid-column: span 2;">🎓 Teach AI a New Sign</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dictionary Tab -->
+        <div class="tab-content" id="tab-dictionary">
+            <div class="card">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <h3>📖 ISL Dictionary & Daily Signs</h3>
+                    <div class="dict-tab-toggles" style="display:flex; gap:8px;">
+                        <button class="pill active" id="dictFilterAll" onclick="setDictCategory('all')" style="cursor:pointer; background:var(--accent-blue); color:white; border:none; padding:6px 14px; border-radius:12px; font-weight:600;">All</button>
+                        <button class="pill" id="dictFilterWords" onclick="setDictCategory('words')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); padding:6px 14px; border-radius:12px; font-weight:600;">💬 Daily Life Words</button>
+                        <button class="pill" id="dictFilterAlpha" onclick="setDictCategory('alphabet')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); padding:6px 14px; border-radius:12px; font-weight:600;">🔤 Alphabet A-Z</button>
+                    </div>
+                </div>
+                <div class="visual-guide-banner" style="margin: 0.5rem 0 1.2rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border); border-radius: 16px; padding: 1.2rem; display: flex; flex-direction: column; gap: 0.8rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div>
+                            <h4 style="font-size:1.1rem; color:var(--text-primary); margin-bottom:2px; display:flex; align-items:center; gap:6px;">
+                                <span>🖼️</span> ISL Daily Words Visual Chart
+                            </h4>
+                            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0;">Real-life signs visual guide for Hello, Hey, Everyone, Thank You, Please, Help, Water & Food.</p>
+                        </div>
+                        <a href="/static/daily_signs_guide.jpg" target="_blank" class="pill" style="text-decoration:none; background:rgba(59,130,246,0.2); color:#93c5fd; border:1px solid rgba(59,130,246,0.4); padding:6px 14px; font-size:0.85rem; border-radius:10px; font-weight:600;">🔍 Open Full Chart</a>
+                    </div>
+                    <div style="width:100%; border-radius:12px; overflow:hidden; border:1px solid rgba(255,255,255,0.1); max-height:420px; background:#0f172a; text-align:center;">
+                        <img src="/static/daily_signs_guide.jpg" alt="ISL Daily Signs Visual Guide" style="width:100%; height:auto; max-height:420px; object-fit:contain; display:block; margin:0 auto;">
+                    </div>
+                </div>
+
+                <div class="search-box">
+                    <input type="text" id="searchDict" placeholder="🔍 Search letter or word (e.g. Hello, Water, Thanks, A-Z)...">
+                </div>
+                <div class="dict-grid" id="dictGrid"></div>
+            </div>
+        </div>
+
+        <!-- Learn ISL Tab -->
+        <div class="tab-content" id="tab-learn">
+            <div class="card">
+                <div class="card-header">
+                    <h3>🎬 Learn Indian Sign Language</h3>
+                </div>
+                <div class="learn-content">
+                    <p class="learn-intro">Want to learn ISL from scratch? Watch these curated YouTube tutorials to master the Indian Sign Language alphabet and beyond!</p>
+
+                    <div class="video-grid">
+                        <div class="video-card">
+                            <div class="video-embed">
+                                <iframe src="https://www.youtube.com/embed/qcdivQfA41Y" title="ISL Alphabet A-Z" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                            </div>
+                            <div class="video-info">
+                                <h4>🔤 ISL Alphabet A-Z (Complete Tutorial)</h4>
+                                <p>Master all 26 letters of Indian Sign Language alphabet step-by-step.</p>
+                                <a href="https://youtu.be/qcdivQfA41Y" target="_blank" class="resource-link" style="padding:0.3rem 0; margin-top:0.3rem; display:inline-block; font-size:0.85rem;">▶️ Watch on YouTube</a>
+                            </div>
+                        </div>
+
+                        <div class="video-card">
+                            <div class="video-embed">
+                                <iframe src="https://www.youtube.com/embed/vnH2BmcSRMA" title="1 to 100 ISL Words & Signs" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                            </div>
+                            <div class="video-info">
+                                <h4>🔢 1 to 100 ISL Words & Numbers</h4>
+                                <p>Learn essential 1 to 100 words and numbers in Indian Sign Language with full demonstrations.</p>
+                                <a href="https://youtu.be/vnH2BmcSRMA" target="_blank" class="resource-link" style="padding:0.3rem 0; margin-top:0.3rem; display:inline-block; font-size:0.85rem;">▶️ Watch on YouTube</a>
+                            </div>
+                        </div>
+
+                        <div class="video-card">
+                            <div class="video-embed">
+                                <iframe src="https://www.youtube.com/embed/xck0FZpHnCM" title="ISL Basics" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                            </div>
+                            <div class="video-info">
+                                <h4>👋 Basic ISL Greetings & Phrases</h4>
+                                <p>Learn everyday conversational signs like Hello, Thank You, Sorry, and more.</p>
+                            </div>
+                        </div>
+
+                        <div class="video-card">
+                            <div class="video-embed">
+                                <iframe src="https://www.youtube.com/embed/V4oB0T06BUI" title="ISL Daily Words" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                            </div>
+                            <div class="video-info">
+                                <h4>📚 Daily Use ISL Words</h4>
+                                <p>Learn common daily-use words in ISL for practical conversation.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="learn-links">
+                        <h4>📌 More Learning Resources</h4>
+                        <a href="https://www.youtube.com/@IndianSignLanguage" target="_blank" class="resource-link">▶️ Indian Sign Language YouTube Channel</a>
+                        <a href="https://www.youtube.com/@ISLRTC" target="_blank" class="resource-link">▶️ ISLRTC Official Channel</a>
+                        <a href="https://indiansignlanguage.org/" target="_blank" class="resource-link">🌐 IndianSignLanguage.org — Online Dictionary</a>
+                        <a href="https://www.islrtc.nic.in/" target="_blank" class="resource-link">🏛️ ISLRTC (Govt. of India) — Official Resource</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- About Tab -->
+        <div class="tab-content" id="tab-about">
+            <div class="card">
+                <div class="card-header">
+                    <h3>ℹ️ About This Project</h3>
+                </div>
+                <div class="about-content">
+                    <div class="about-item">
+                        <span class="about-icon">🤖</span>
+                        <div>
+                            <h4>Automatic Typing & Speaking</h4>
+                            <p>Just hold your sign steady for 1 second. The AI will automatically type the letter and speak it aloud. No clicking required!</p>
+                        </div>
+                    </div>
+                    <div class="about-item">
+                        <span class="about-icon">🎓</span>
+                        <div>
+                            <h4>Teach Mode</h4>
+                            <p>If the AI misunderstands a sign, you can teach it! Click 'Teach AI', enter the letter, and it will automatically record you for 3 seconds to learn your exact style.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <p>Built with 💜 | Advanced ISL Auto-Translator</p>
+        </footer>
+    </div>
+
+    <!-- Teach Modal overlay -->
+    <div id="teachModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); backdrop-filter:blur(8px); z-index:9999; justify-content:center; align-items:center; padding:15px; box-sizing:border-box;">
+        <div style="background:rgba(20,20,30,0.98); padding:24px 18px; border-radius:20px; width:100%; max-width:440px; margin:auto; text-align:center; color:white; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 20px 40px rgba(0,0,0,0.6); box-sizing:border-box;">
+            <h2 style="margin-top:0; font-family:'Space Grotesk', sans-serif; background:var(--gradient-3); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-size:1.4rem;">Teach AI a Sign</h2>
+            <p style="color:#9ca3af; font-size:13px; margin-bottom:12px;">Show your sign in the preview below. The AI will learn YOUR exact hand shape!</p>
+            
+            <!-- Live Camera Preview -->
+            <div id="teachPreviewContainer" style="width:100%; height:200px; background:#000; border-radius:14px; margin-bottom:12px; overflow:hidden; position:relative; border: 2px solid rgba(16, 185, 129, 0.3);">
+                <canvas id="teachCanvasPreview" style="width:100%; height:100%;"></canvas>
+                <div id="teachLiveBadge" style="position:absolute; top:10px; left:10px; background:rgba(16,185,129,0.8); padding:4px 8px; border-radius:6px; font-size:11px; color:white; font-weight:bold; display:flex; align-items:center; gap:5px;">
+                    <span style="width:7px; height:7px; background:#fff; border-radius:50%; display:inline-block; animation: blink 1s infinite;"></span> LIVE
+                </div>
+                <div id="teachRecordBadge" style="display:none; position:absolute; top:10px; right:10px; background:rgba(239,68,68,0.9); padding:4px 8px; border-radius:6px; font-size:11px; color:white; font-weight:bold; display:flex; align-items:center; gap:5px;">
+                    <span style="width:7px; height:7px; background:#fff; border-radius:50%; display:inline-block; animation: blink 0.5s infinite;"></span> REC
+                </div>
+                <!-- Progress bar overlay at bottom -->
+                <div style="position:absolute; bottom:0; left:0; width:100%; height:5px; background:rgba(0,0,0,0.5);">
+                    <div id="teachProgressBar" style="width:0%; height:100%; background:var(--gradient-3); transition: width 0.1s linear; border-radius:0 3px 3px 0;"></div>
+                </div>
+                <!-- Hand guide -->
+                <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); width:60%; height:75%; border:2px dashed rgba(16, 185, 129, 0.4); border-radius:12px; pointer-events:none;"></div>
+            </div>
+
+            <input type="text" id="teachLetterInput" maxlength="20" placeholder="Word or Letter (e.g. HELLO, A)" style="width:100%; max-width:280px; box-sizing:border-box; font-size:17px; text-align:center; padding:10px; border-radius:12px; border:2px solid #3b82f6; background:rgba(0,0,0,0.3); color:white; text-transform:uppercase; margin-bottom:12px; font-weight:bold;">
+            
+            <div id="teachStatusMsg" style="color:#10b981; font-size:14px; font-weight:600; margin-bottom:12px; min-height:20px;"></div>
+
+            <button id="recordDataBtn" onclick="startAutoRecording()" style="width:100%; padding:15px; background:var(--gradient-2); color:white; border:none; border-radius:12px; font-weight:bold; font-size:16px; cursor:pointer; margin-bottom:10px; transition:all 0.3s; box-shadow: 0 6px 0px #1d4ed8, 0 10px 15px rgba(59,130,246,0.4);">
+                ⏺️ Start 3-Sec Recording
+            </button>
+            <button id="retrainBtn" onclick="retrainAI()" style="display:none; width:100%; padding:15px; background:var(--gradient-3); color:white; border:none; border-radius:12px; font-weight:bold; font-size:16px; cursor:pointer; margin-bottom:10px; transition:all 0.3s; box-shadow: 0 6px 0px #047857, 0 10px 15px rgba(16,185,129,0.4);">
+                🧠 Retrain AI Brain
+            </button>
+            <button onclick="closeTeachModal()" style="background:none; border:none; color:#ef4444; font-weight:bold; cursor:pointer; padding:10px; font-size:14px;">✕ Cancel</button>
+        </div>
+    </div>
+
+    <style>
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+        
+        /* Learn ISL Tab */
+        .learn-content { padding: 2rem; }
+        .learn-intro { color: var(--text-secondary); font-size: 1.05rem; line-height:1.6; margin-bottom:2rem; }
+        .video-grid { display:grid; grid-template-columns: repeat(2, 1fr); gap:1.5rem; margin-bottom:2rem; }
+        .video-card { background:rgba(0,0,0,0.25); border-radius:16px; overflow:hidden; border:1px solid var(--border); transition: transform 0.2s, box-shadow 0.2s; }
+        .video-card:hover { transform:translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,0.4); }
+        .video-embed { width:100%; aspect-ratio:16/9; }
+        .video-embed iframe { width:100%; height:100%; }
+        .video-info { padding:1rem 1.2rem; }
+        .video-info h4 { font-size:1rem; margin-bottom:0.4rem; font-family:'Space Grotesk', sans-serif; }
+        .video-info p { color:var(--text-secondary); font-size:0.85rem; line-height:1.5; }
+        .learn-links { background:rgba(0,0,0,0.2); border-radius:16px; padding:1.5rem; border:1px solid var(--border); }
+        .learn-links h4 { margin-bottom:1rem; font-family:'Space Grotesk', sans-serif; }
+        .resource-link { display:block; color:var(--accent-blue); text-decoration:none; padding:0.7rem 1rem; border-radius:10px; margin-bottom:0.5rem; transition: background 0.2s; font-weight:500; }
+        .resource-link:hover { background:rgba(59,130,246,0.1); }
+        @media (max-width:768px) { .video-grid { grid-template-columns:1fr; } }
+    </style>
+
+    <!-- Load scripts -->
+    <script src="{{ url_for('static', filename='script.js') }}?v=20"></script>
+</body>
+</html>

@@ -1,0 +1,1140 @@
+// ===== DOM Elements =====
+const video = document.getElementById('videoElement');
+const canvas = document.getElementById('canvasElement');
+const overlayCanvas = document.getElementById('overlayCanvas');
+const currentLetterEl = document.getElementById('currentLetter');
+const confidenceEl = document.getElementById('confidence');
+const confidenceBar = document.getElementById('confidenceBar');
+const textDisplay = document.getElementById('textDisplay');
+const searchDict = document.getElementById('searchDict');
+const dictGrid = document.getElementById('dictGrid');
+const statusPill = document.getElementById('statusPill');
+const roiGuide = document.getElementById('roiGuide');
+const videoOverlay = document.getElementById('videoOverlay');
+const camBtnText = document.getElementById('camBtnText');
+const autoTypeStatus = document.getElementById('autoTypeStatus');
+
+let stream = null;
+let predicting = false;
+let currentPrediction = "";
+let accumulatedText = "";
+let predictionInterval = null;
+
+// Auto-add & Auto-speak logic
+let stableLetter = "";
+let stableCount = 0;
+const STABLE_THRESHOLD = 4;
+let lastAddedLetter = "";
+
+// ===== HUMAN VOICE (Web Speech API) =====
+let speechSynth = window.speechSynthesis;
+let bestVoice = null;
+
+function loadVoices() {
+    let voices = speechSynth.getVoices();
+    if (voices.length === 0) return;
+    
+    // Priority order: Google voices > Microsoft Online voices > Microsoft Desktop > Any English
+    let priorities = [
+        v => v.name.includes('Google') && v.lang.startsWith('en'),
+        v => v.name.includes('Microsoft') && v.name.includes('Online') && v.lang.startsWith('en'),
+        v => v.name.includes('Zira') || v.name.includes('David') || v.name.includes('Mark'),
+        v => v.name.includes('Jenny') || v.name.includes('Aria') || v.name.includes('Guy'),
+        v => v.lang === 'en-IN',
+        v => v.lang === 'en-US',
+        v => v.lang === 'en-GB',
+        v => v.lang.startsWith('en')
+    ];
+    
+    for (let pFn of priorities) {
+        let found = voices.find(pFn);
+        if (found) { bestVoice = found; return; }
+    }
+    bestVoice = voices[0];
+}
+speechSynth.onvoiceschanged = loadVoices;
+loadVoices();
+// Retry after a delay (some browsers load voices late)
+setTimeout(loadVoices, 500);
+setTimeout(loadVoices, 1500);
+
+function speakCharacter(char) {
+    if (!speechSynth) return;
+    speechSynth.cancel(); // stop any pending speech
+    let utterance = new SpeechSynthesisUtterance(char.toUpperCase());
+    if (bestVoice) utterance.voice = bestVoice;
+    utterance.rate = 0.9;   // slightly slow for clarity
+    utterance.pitch = 1.0;  // natural pitch
+    utterance.volume = 1.0;
+    speechSynth.speak(utterance);
+}
+
+function speakWord(word) {
+    if (!speechSynth || !word.trim()) return;
+    speechSynth.cancel();
+    let utterance = new SpeechSynthesisUtterance(word);
+    if (bestVoice) utterance.voice = bestVoice;
+    utterance.rate = 0.85;
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
+    speechSynth.speak(utterance);
+}
+
+// ===== TABS =====
+document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    });
+});
+
+// ===== CAMERA (FRONT & BACK / MULTI-WEBCAM SUPPORT) =====
+let currentFacingMode = 'user'; // 'user' (front) or 'environment' (back)
+let selectedDeviceId = null;
+
+function applyCameraMirroring() {
+    const isFront = currentFacingMode === 'user';
+    if (isFront) {
+        video.style.transform = 'scaleX(-1)';
+        overlayCanvas.style.transform = 'scaleX(-1)';
+    } else {
+        video.style.transform = 'scaleX(1)';
+        overlayCanvas.style.transform = 'scaleX(1)';
+    }
+}
+
+function updateFlipButtonUI() {
+    const flipBtn = document.getElementById('flipCamBtn');
+    const flipText = document.getElementById('flipBtnText');
+    if (!flipBtn || !flipText) return;
+    
+    if (currentFacingMode === 'environment') {
+        flipText.textContent = '🔄 Front Camera';
+        flipBtn.style.background = 'rgba(16, 185, 129, 0.2)';
+        flipBtn.style.color = '#6ee7b7';
+        flipBtn.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+    } else {
+        flipText.textContent = '🔄 Back Camera';
+        flipBtn.style.background = 'rgba(59, 130, 246, 0.15)';
+        flipBtn.style.color = '#93c5fd';
+        flipBtn.style.borderColor = 'rgba(59, 130, 246, 0.3)';
+    }
+}
+
+async function updateCameraList() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+        const select = document.getElementById('cameraSelect');
+        if (!select) return;
+
+        if (videoDevices.length > 1) {
+            select.style.display = 'inline-block';
+            select.innerHTML = '';
+            videoDevices.forEach((device, index) => {
+                const opt = document.createElement('option');
+                opt.value = device.deviceId;
+                let label = device.label || `Camera ${index + 1}`;
+                if (!device.label) {
+                    label = index === 0 ? '📷 Camera 1 (Front)' : `📷 Camera ${index + 1} (Back / External)`;
+                }
+                opt.textContent = label;
+                if (device.deviceId === selectedDeviceId) {
+                    opt.selected = true;
+                }
+                select.appendChild(opt);
+            });
+        } else {
+            select.style.display = 'none';
+        }
+    } catch (err) {
+        console.warn("Could not list video devices:", err);
+    }
+}
+
+async function startCamera(deviceId = null) {
+    statusPill.innerHTML = '🟡 Connecting...';
+    statusPill.style.color = '#f59e0b';
+
+    // Stop current stream cleanly if already running
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+
+    try {
+        const constraints = {
+            audio: false,
+            video: {
+                width: { ideal: 640 },
+                height: { ideal: 480 }
+            }
+        };
+
+        if (deviceId) {
+            selectedDeviceId = deviceId;
+            constraints.video.deviceId = { exact: deviceId };
+        } else if (currentFacingMode === 'environment') {
+            constraints.video.facingMode = { ideal: 'environment' };
+        } else {
+            constraints.video.facingMode = { ideal: 'user' };
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = stream;
+
+        // Inspect actual active track
+        const track = stream.getVideoTracks()[0];
+        const settings = track.getSettings ? track.getSettings() : {};
+        if (settings.deviceId) selectedDeviceId = settings.deviceId;
+        if (settings.facingMode) currentFacingMode = settings.facingMode;
+
+        applyCameraMirroring();
+        updateFlipButtonUI();
+
+        // Hide overlay and show guide immediately
+        if (videoOverlay) videoOverlay.classList.add('hidden');
+        if (roiGuide) roiGuide.classList.add('visible');
+
+        try {
+            await video.play();
+        } catch (playErr) {
+            console.log("Play waiting:", playErr);
+        }
+
+        statusPill.innerHTML = '🟢 Live';
+        statusPill.style.color = '#10b981';
+        if (camBtnText) camBtnText.textContent = 'Stop Camera';
+        predicting = true;
+        if (!predictionInterval) {
+            predictionInterval = setInterval(captureAndPredict, 90);
+        }
+
+        // Discover and refresh all connected webcams
+        await updateCameraList();
+    } catch (err) {
+        // Fallback: If requested back camera or specific deviceId wasn't found, fall back to default camera
+        if (deviceId || currentFacingMode === 'environment') {
+            console.warn("Primary camera option failed, falling back to default:", err);
+            selectedDeviceId = null;
+            currentFacingMode = 'user';
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                video.srcObject = stream;
+                applyCameraMirroring();
+                updateFlipButtonUI();
+                await video.play();
+                statusPill.innerHTML = '🟢 Live';
+                statusPill.style.color = '#10b981';
+                if (camBtnText) camBtnText.textContent = 'Stop Camera';
+                predicting = true;
+                if (!predictionInterval) {
+                    predictionInterval = setInterval(captureAndPredict, 90);
+                }
+                await updateCameraList();
+                return;
+            } catch (fallbackErr) {
+                console.error("Fallback camera failed:", fallbackErr);
+            }
+        }
+        statusPill.innerHTML = '🔴 Camera Off';
+        statusPill.style.color = '#ef4444';
+        console.error("Camera error:", err);
+    }
+}
+
+window.toggleFacingMode = async function() {
+    selectedDeviceId = null;
+    currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+    await startCamera();
+};
+
+window.switchCameraDevice = async function(deviceId) {
+    if (!deviceId) return;
+    selectedDeviceId = deviceId;
+    const select = document.getElementById('cameraSelect');
+    const selectedText = select ? select.options[select.selectedIndex]?.text?.toLowerCase() || '' : '';
+    if (selectedText.includes('back') || selectedText.includes('rear') || selectedText.includes('environment')) {
+        currentFacingMode = 'environment';
+    } else if (selectedText.includes('front') || selectedText.includes('user')) {
+        currentFacingMode = 'user';
+    }
+    await startCamera(deviceId);
+};
+
+// Auto-start camera when page loads so camera is never missing!
+window.addEventListener('DOMContentLoaded', () => {
+    startCamera();
+});
+setTimeout(() => {
+    if (!stream) startCamera();
+}, 500);
+
+function stopCamera() {
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+    predicting = false;
+    if (predictionInterval) {
+        clearInterval(predictionInterval);
+        predictionInterval = null;
+    }
+    video.srcObject = null;
+    videoOverlay.classList.remove('hidden');
+    roiGuide.classList.remove('visible');
+    statusPill.innerHTML = '🟡 Stopped';
+    statusPill.style.color = '#f59e0b';
+    camBtnText.textContent = 'Start Camera';
+}
+
+document.getElementById('toggleCam').addEventListener('click', () => {
+    if (stream) stopCamera();
+    else startCamera(selectedDeviceId);
+});
+
+// ===== PREDICTION =====
+let isTeaching = false;
+let isPredicting = false; // Non-blocking lock prevents frame queuing/lag
+
+async function captureAndPredict() {
+    if (!predicting || isTeaching || !video.videoWidth || isPredicting) return;
+
+    isPredicting = true;
+    try {
+        // High-speed downscale: 360px width maintains perfect hand landmark accuracy with 10x faster transfer
+        const targetW = 360;
+        const targetH = Math.round(video.videoHeight * (targetW / video.videoWidth));
+
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        
+        // Mirror only for front selfie webcam; keep normal orientation for back/external camera
+        if (currentFacingMode === 'user') {
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+        }
+        ctx.drawImage(video, 0, 0, targetW, targetH);
+        
+        const imageData = canvas.toDataURL('image/jpeg', 0.65);
+
+        const res = await fetch('/predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: imageData })
+        });
+        const data = await res.json();
+        updateUI(data);
+    } catch (err) {
+        console.error(err);
+    } finally {
+        isPredicting = false;
+    }
+}
+
+function updateUI(data) {
+    if (data.error) return;
+
+    // Instantly clear ghost structure if no hand detected
+    if (!data.hand_detected || data.letter === '?') {
+        currentLetterEl.textContent = '?';
+        currentLetterEl.style.fontSize = '7.5rem';
+        currentLetterEl.style.color = 'var(--text-primary)';
+        confidenceEl.textContent = '0';
+        confidenceBar.style.width = '0%';
+        stableLetter = "";
+        stableCount = 0;
+        autoTypeStatus.textContent = 'Hold steady to type...';
+        autoTypeStatus.style.color = 'var(--text-muted)';
+        drawLandmarks([]);
+        return;
+    }
+
+    const conf = Math.round(data.confidence * 100);
+    const rawSign = (data.letter || '').toLowerCase();
+    const displaySign = rawSign.replace(/_/g, ' ').toUpperCase();
+    
+    currentLetterEl.textContent = displaySign;
+    if (displaySign.length > 5) {
+        currentLetterEl.style.fontSize = '2.4rem';
+    } else if (displaySign.length > 1) {
+        currentLetterEl.style.fontSize = '3.6rem';
+    } else {
+        currentLetterEl.style.fontSize = '7.5rem';
+    }
+    
+    confidenceEl.textContent = conf;
+    confidenceBar.style.width = `${conf}%`;
+
+    if (conf >= 60) {
+        confidenceBar.style.background = 'var(--accent-green)';
+        currentLetterEl.style.color = 'var(--accent-green)';
+    } else if (conf >= 30) {
+        confidenceBar.style.background = 'var(--accent-blue)';
+        currentLetterEl.style.color = 'var(--accent-blue)';
+    } else {
+        confidenceBar.style.background = 'var(--accent-red)';
+        currentLetterEl.style.color = 'var(--text-primary)';
+    }
+
+    drawLandmarks(data.landmarks);
+
+    // Auto-Type Logic: Confirms and types at 30% confidence for ultra-fast, snappy response!
+    if (conf >= 30) {
+        let signKey = displaySign;
+        if (signKey === stableLetter) {
+            stableCount++;
+            let progress = Math.min(100, (stableCount / 2) * 100);
+            autoTypeStatus.textContent = `Confirming '${displaySign}'... ${Math.round(progress)}%`;
+            autoTypeStatus.style.color = 'var(--accent-blue)';
+            
+            if (stableCount >= 2 && signKey !== lastAddedLetter) {
+                if (displaySign.length > 1) {
+                    // It's a full word! Insert whole phrase and speak
+                    insertQuickPhrase(displaySign);
+                } else {
+                    // It's an alphabet letter
+                    addLetterToText(displaySign);
+                    if (speechMode === 'alphabet') {
+                        speakCharacter(displaySign);
+                    }
+                }
+                lastAddedLetter = signKey;
+                autoTypeStatus.textContent = `✅ Confirmed '${displaySign}'!`;
+                autoTypeStatus.style.color = 'var(--accent-green)';
+            }
+        } else {
+            stableLetter = signKey;
+            stableCount = 1;
+            lastAddedLetter = ""; // Immediately reset so new letter can type without delay!
+            autoTypeStatus.textContent = `Recognizing '${displaySign}' (${conf}%)...`;
+            autoTypeStatus.style.color = 'var(--text-muted)';
+        }
+    } else {
+        stableLetter = "";
+        stableCount = 0;
+        lastAddedLetter = "";
+        autoTypeStatus.textContent = 'Hold sign (min 30%)...';
+        autoTypeStatus.style.color = 'var(--text-muted)';
+    }
+}
+
+// ===== TEACH AI MODAL (with LIVE VIDEO PREVIEW) =====
+let teachAnimFrame = null;
+
+function renderTeachPreview() {
+    if (!isTeaching) return;
+    const tCanvas = document.getElementById('teachCanvasPreview');
+    if (tCanvas && video && video.videoWidth) {
+        tCanvas.width = video.videoWidth;
+        tCanvas.height = video.videoHeight;
+        const ctx = tCanvas.getContext('2d');
+        if (currentFacingMode === 'user') {
+            ctx.translate(tCanvas.width, 0);
+            ctx.scale(-1, 1);
+        }
+        ctx.drawImage(video, 0, 0, tCanvas.width, tCanvas.height);
+    }
+    teachAnimFrame = requestAnimationFrame(renderTeachPreview);
+}
+
+function openTeachModal() {
+    if (!stream) {
+        alert("Please start the camera first!");
+        return;
+    }
+    isTeaching = true;
+    document.getElementById('teachModal').style.display = 'flex';
+    document.getElementById('teachStatusMsg').textContent = 'Position your hand inside the dashed box';
+    document.getElementById('teachRecordBadge').style.display = 'none';
+    document.getElementById('teachProgressBar').style.width = '0%';
+    renderTeachPreview();
+}
+
+function closeTeachModal() {
+    isTeaching = false;
+    isCapturing = false;
+    document.getElementById('teachModal').style.display = 'none';
+    if (teachAnimFrame) cancelAnimationFrame(teachAnimFrame);
+    // Reset UI
+    let btn = document.getElementById('recordDataBtn');
+    btn.disabled = false;
+    btn.textContent = "⏺️ Start 3-Sec Recording";
+    btn.style.background = "var(--gradient-2)";
+    document.getElementById('retrainBtn').style.display = 'none';
+    document.getElementById('teachRecordBadge').style.display = 'none';
+    document.getElementById('teachProgressBar').style.width = '0%';
+    document.getElementById('teachLetterInput').value = '';
+    document.getElementById('teachStatusMsg').textContent = '';
+}
+
+const HAND_CONNECTIONS = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],
+    [0,17]
+];
+
+function drawLandmarks(landmarks) {
+    overlayCanvas.width = video.videoWidth;
+    overlayCanvas.height = video.videoHeight;
+    const ctx = overlayCanvas.getContext('2d');
+    ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    
+    if (!landmarks || landmarks.length === 0) return;
+    
+    landmarks.forEach(hand => {
+        // Draw bones (connections)
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.7)';
+        ctx.lineWidth = 3;
+        HAND_CONNECTIONS.forEach(([i, j]) => {
+            if (hand[i] && hand[j]) {
+                const x1 = hand[i].x * overlayCanvas.width;
+                const y1 = hand[i].y * overlayCanvas.height;
+                const x2 = hand[j].x * overlayCanvas.width;
+                const y2 = hand[j].y * overlayCanvas.height;
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+        });
+        
+        // Draw joints (dots)
+        ctx.fillStyle = '#34d399';
+        hand.forEach((lm, idx) => {
+            const px = lm.x * overlayCanvas.width;
+            const py = lm.y * overlayCanvas.height;
+            ctx.beginPath();
+            // Fingertips (4, 8, 12, 16, 20) are slightly larger
+            const radius = [4, 8, 12, 16, 20].includes(idx) ? 6 : 4;
+            ctx.arc(px, py, radius, 0, 2 * Math.PI);
+            ctx.fill();
+        });
+    });
+}
+
+// ===== SENTENCE COMMUNICATOR & SPEECH ENGINE =====
+let speechMode = 'sentence'; // 'sentence' (default) or 'alphabet'
+let pauseSpeechTimer = null;
+
+function toggleSpeechMode() {
+    speechMode = (speechMode === 'sentence') ? 'alphabet' : 'sentence';
+    const label = document.getElementById('modeLabel');
+    const btn = document.getElementById('modeToggleBtn');
+    if (!label || !btn) return;
+    
+    if (speechMode === 'sentence') {
+        label.textContent = 'Sentences & Words';
+        btn.style.background = 'rgba(59,130,246,0.2)';
+        btn.style.borderColor = '#3b82f6';
+        btn.style.color = '#93c5fd';
+    } else {
+        label.textContent = 'Alphabet by Alphabet';
+        btn.style.background = 'rgba(245,158,11,0.2)';
+        btn.style.borderColor = '#f59e0b';
+        btn.style.color = '#fde68a';
+    }
+}
+
+function speakFullSentence() {
+    if (!speechSynth || !accumulatedText.trim()) return;
+    speechSynth.cancel();
+    let utterance = new SpeechSynthesisUtterance(accumulatedText.trim());
+    if (bestVoice) utterance.voice = bestVoice;
+    utterance.rate = 0.88;
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
+    speechSynth.speak(utterance);
+}
+
+function insertQuickPhrase(phrase) {
+    if (accumulatedText.length > 0 && !accumulatedText.endsWith(' ')) {
+        accumulatedText += ' ';
+    }
+    accumulatedText += phrase + ' ';
+    lastAddedLetter = "";
+    updateTextDisplay();
+    updateWordSuggestions();
+    speakWord(phrase);
+}
+
+const COMMON_WORDS = [
+    "HELLO", "HEY", "EVERYONE", "HELP", "HOW", "ARE", "YOU", "THANK", "THANKS", "WELCOME",
+    "PLEASE", "SORRY", "YES", "NO", "GOOD", "MORNING", "NIGHT", "AFTERNOON",
+    "TODAY", "TOMORROW", "WATER", "FOOD", "HUNGRY", "THIRSTY", "FRIEND", "FAMILY",
+    "NAME", "WHAT", "WHERE", "WHY", "WHEN", "WANT", "NEED", "COME", "GO",
+    "HOME", "WORK", "SCHOOL", "LOVE", "HAPPY", "SAD", "TIRED", "SICK", "DOCTOR",
+    "FINE", "GREAT", "CALL", "TALK", "UNDERSTAND", "BEAUTIFUL", "NICE", "MEET",
+    "TIME", "PEOPLE", "MONEY", "STOP", "EAT", "DRINK"
+];
+
+function updateWordSuggestions() {
+    const bar = document.getElementById('wordSuggestionsBar');
+    const list = document.getElementById('wordSuggestionsList');
+    if (!bar || !list) return;
+    
+    const words = accumulatedText.split(/\s+/);
+    const activeWord = words[words.length - 1].toUpperCase();
+    
+    if (activeWord.length < 1) {
+        bar.style.display = 'none';
+        list.innerHTML = '';
+        return;
+    }
+    
+    const matches = COMMON_WORDS.filter(w => w.startsWith(activeWord) && w !== activeWord).slice(0, 5);
+    if (matches.length === 0) {
+        bar.style.display = 'none';
+        list.innerHTML = '';
+        return;
+    }
+    
+    list.innerHTML = '';
+    matches.forEach(word => {
+        const btn = document.createElement('button');
+        btn.className = 'suggestion-chip';
+        btn.textContent = word;
+        btn.onclick = () => {
+            words[words.length - 1] = word;
+            accumulatedText = words.join(' ') + ' ';
+            lastAddedLetter = '';
+            updateTextDisplay();
+            updateWordSuggestions();
+            speakWord(word);
+        };
+        list.appendChild(btn);
+    });
+    bar.style.display = 'flex';
+}
+
+function updateTextDisplay() {
+    const wordCountEl = document.getElementById('sentenceWordCount');
+    if (accumulatedText.length === 0) {
+        textDisplay.innerHTML = '<span class="placeholder-text">Signed letters form words and sentences here...</span>';
+        if (wordCountEl) wordCountEl.textContent = '0 words';
+    } else {
+        textDisplay.textContent = accumulatedText;
+        if (wordCountEl) {
+            const count = accumulatedText.trim().split(/\s+/).filter(Boolean).length;
+            wordCountEl.textContent = `${count} word${count === 1 ? '' : 's'}`;
+        }
+    }
+}
+
+function addLetterToText(letter) {
+    accumulatedText += letter;
+    updateTextDisplay();
+    updateWordSuggestions();
+    
+    // Auto-speak word on pause (1.4s) when in sentence mode
+    if (speechMode === 'sentence') {
+        if (pauseSpeechTimer) clearTimeout(pauseSpeechTimer);
+        const autoSpeak = document.getElementById('autoSpeakCheckbox');
+        if (autoSpeak && autoSpeak.checked) {
+            pauseSpeechTimer = setTimeout(() => {
+                const words = accumulatedText.trim().split(/\s+/);
+                const currentWord = words[words.length - 1];
+                if (currentWord && currentWord.length >= 2) {
+                    speakWord(currentWord);
+                }
+            }, 1400);
+        }
+    }
+}
+
+document.getElementById('addSpaceBtn').addEventListener('click', () => {
+    const words = accumulatedText.trim().split(/\s+/);
+    const lastWord = words[words.length - 1];
+    
+    accumulatedText += " ";
+    lastAddedLetter = "";
+    updateTextDisplay();
+    updateWordSuggestions();
+    
+    const autoSpeak = document.getElementById('autoSpeakCheckbox');
+    if (speechMode === 'sentence' && autoSpeak && autoSpeak.checked && lastWord) {
+        speakWord(lastWord);
+    }
+});
+
+document.getElementById('undoBtn').addEventListener('click', () => {
+    if (accumulatedText.length > 0) {
+        accumulatedText = accumulatedText.slice(0, -1);
+        lastAddedLetter = "";
+        updateTextDisplay();
+        updateWordSuggestions();
+    }
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+    accumulatedText = "";
+    lastAddedLetter = "";
+    if (pauseSpeechTimer) clearTimeout(pauseSpeechTimer);
+    updateTextDisplay();
+    updateWordSuggestions();
+});
+
+// ===== DICTIONARY & DAILY LIFE ISL WORDS =====
+const alphabet = 'abcdefghijklmnopqrstuvwxyz'.split('');
+
+const DAILY_ISL_WORDS = [
+    {
+        word: "HELLO",
+        hindi: "नमस्ते / हेलो",
+        icon: "👋",
+        category: "Greetings",
+        gesture: "Dominant hand raises near forehead/temple like a crisp salute, then smoothly sweeps forward and waves toward the viewer with a friendly smile."
+    },
+    {
+        word: "HEY",
+        hindi: "सुनो / हे",
+        icon: "✋",
+        category: "Greetings",
+        gesture: "Raise open palm at shoulder height facing the other person and gently wave side-to-side to catch their attention."
+    },
+    {
+        word: "EVERYONE",
+        hindi: "सब लोग / हर कोई",
+        icon: "👥",
+        category: "Social",
+        gesture: "Hold both hands in front with palms facing inward, sweep both hands outward simultaneously in a wide encompassing circle to indicate the whole group."
+    },
+    {
+        word: "THANK YOU",
+        hindi: "धन्यवाद / शुक्रिया",
+        icon: "🙏",
+        category: "Polite",
+        gesture: "Place fingertips of flat dominant hand gently against your lips or chin, then extend the hand forward and slightly downward toward the recipient with a warm nod."
+    },
+    {
+        word: "HOW ARE YOU?",
+        hindi: "आप कैसे हैं?",
+        icon: "😊",
+        category: "Greetings",
+        gesture: "Both hands with thumbs up held at chest level, twist hands outward facing the other person while raising your eyebrows in inquiry."
+    },
+    {
+        word: "YES",
+        hindi: "हाँ",
+        icon: "👍",
+        category: "Responses",
+        gesture: "Make a loose fist (thumb outside) and nod hand up and down from the wrist twice, mimicking a nodding head."
+    },
+    {
+        word: "NO",
+        hindi: "नहीं",
+        icon: "👎",
+        category: "Responses",
+        gesture: "Snap index finger and middle finger down onto the thumb together quickly twice while shaking your head gently."
+    },
+    {
+        word: "PLEASE",
+        hindi: "कृपया",
+        icon: "🤝",
+        category: "Polite",
+        gesture: "Place open flat palm flat on center of chest over the heart and stroke in a smooth clockwise circle."
+    },
+    {
+        word: "HELP ME",
+        hindi: "मेरी मदद करो",
+        icon: "🆘",
+        category: "Essentials",
+        gesture: "Make a 'thumbs-up' fist on dominant hand, place it upon flat palm of non-dominant hand, and lift both hands upward together toward chest."
+    },
+    {
+        word: "WATER",
+        hindi: "पानी",
+        icon: "💧",
+        category: "Essentials",
+        gesture: "Make a 'W' handshape with dominant hand (index, middle, ring fingers spread upright) and tap the side of index finger against your chin/lower lip twice."
+    },
+    {
+        word: "FOOD / EAT",
+        hindi: "खाना / भोजन",
+        icon: "🍲",
+        category: "Essentials",
+        gesture: "Bring all fingertips together touching the thumb (squished 'O' handshape) and tap gently against your lips twice as if feeding yourself."
+    },
+    {
+        word: "FRIEND",
+        hindi: "दोस्त / मित्र",
+        icon: "👫",
+        category: "Social",
+        gesture: "Hook both curled index fingers together horizontally, then twist hands and hook them the opposite way."
+    },
+    {
+        word: "FAMILY",
+        hindi: "परिवार",
+        icon: "👨‍👩‍👧‍👦",
+        category: "Social",
+        gesture: "Form 'F' handshapes with both hands touching index and thumbs together in front, then sweep both hands in an outward circle until pinky fingers meet."
+    },
+    {
+        word: "SORRY",
+        hindi: "माफ़ कीजिये",
+        icon: "🙏",
+        category: "Polite",
+        gesture: "Form a fist with dominant hand and rub it in small circular motions against the center of chest with an apologetic facial expression."
+    },
+    {
+        word: "GOOD MORNING",
+        hindi: "शुभ प्रभात",
+        icon: "☀️",
+        category: "Greetings",
+        gesture: "Sign 'Good' (flat hand from chin forward) followed by dominant hand rising from behind forearm like the rising sun."
+    },
+    {
+        word: "GOOD NIGHT",
+        hindi: "शुभ रात्रि",
+        icon: "🌙",
+        category: "Greetings",
+        gesture: "Sign 'Good' (flat hand from chin forward) then dominant hand arcs downwards over horizontal wrist like the sun setting into evening."
+    },
+    {
+        word: "NICE TO MEET YOU",
+        hindi: "आपसे मिलकर खुशी हुई",
+        icon: "🤝",
+        category: "Greetings",
+        gesture: "Slide flat dominant palm forward across flat non-dominant palm ('nice'), then bring two upright index fingers together facing each other ('meet')."
+    },
+    {
+        word: "I LOVE YOU",
+        hindi: "मैं तुमसे प्यार करता/करती हूँ",
+        icon: "❤️",
+        category: "Social",
+        gesture: "Extend thumb, index finger, and pinky finger with middle two fingers folded into the palm (universal ILY sign)."
+    },
+    {
+        word: "WHAT?",
+        hindi: "क्या?",
+        icon: "❓",
+        category: "Essentials",
+        gesture: "Hold both open palms upward at waist height and shake gently side to side with furrowed brow."
+    },
+    {
+        word: "WHERE?",
+        hindi: "कहाँ?",
+        icon: "📍",
+        category: "Essentials",
+        gesture: "Point index finger upright and waggle gently side to side, or hold open palms upward while looking around inquisitively."
+    },
+    {
+        word: "TIME",
+        hindi: "समय / वक्त",
+        icon: "⏰",
+        category: "Essentials",
+        gesture: "Tap dominant index finger twice on the wrist of non-dominant hand where a wristwatch is normally worn."
+    },
+    {
+        word: "STOP",
+        hindi: "रुको / बंद करो",
+        icon: "🛑",
+        category: "Essentials",
+        gesture: "Chop edge of flat dominant hand firmly down onto the open horizontal palm of non-dominant hand."
+    },
+    {
+        word: "WELCOME",
+        hindi: "स्वागत है",
+        icon: "🤗",
+        category: "Polite",
+        gesture: "Hold open palm out at waist level and sweep gently inward toward yourself in an inviting, hospitable gesture."
+    },
+    {
+        word: "UNDERSTAND",
+        hindi: "समझ गया / समझी",
+        icon: "💡",
+        category: "Social",
+        gesture: "Flick index finger upward right next to forehead like a light bulb clicking on, with an acknowledging nod."
+    },
+    {
+        word: "DOCTOR",
+        hindi: "डॉक्टर / चिकित्सक",
+        icon: "🩺",
+        category: "Essentials",
+        gesture: "Tap index and middle fingertips of dominant hand onto the inside of non-dominant wrist taking a pulse."
+    },
+    {
+        word: "MONEY",
+        hindi: "पैसे / रुपया",
+        icon: "💵",
+        category: "Essentials",
+        gesture: "Rub thumb across fingertips of dominant hand repeatedly in a counting motion."
+    },
+    {
+        word: "TOILET / BATHROOM",
+        hindi: "शौचालय / बाथरूम",
+        icon: "🚻",
+        category: "Essentials",
+        gesture: "Form a 'T' handshape (thumb between index and middle finger) and gently shake the hand side to side twice."
+    },
+    {
+        word: "HAPPY",
+        hindi: "खुश / प्रसन्न",
+        icon: "😄",
+        category: "Social",
+        gesture: "Open flat palms brush upward along chest repeatedly twice with a broad cheerful smile."
+    }
+];
+
+let currentDictCategory = 'all';
+
+window.setDictCategory = function(cat) {
+    currentDictCategory = cat;
+    const allBtn = document.getElementById('dictFilterAll');
+    const wordsBtn = document.getElementById('dictFilterWords');
+    const alphaBtn = document.getElementById('dictFilterAlpha');
+    
+    [allBtn, wordsBtn, alphaBtn].forEach(b => {
+        if (!b) return;
+        b.style.background = 'rgba(255, 255, 255, 0.06)';
+        b.style.color = 'var(--text-secondary)';
+        b.style.border = '1px solid var(--border)';
+    });
+    
+    let activeBtn = cat === 'words' ? wordsBtn : (cat === 'alphabet' ? alphaBtn : allBtn);
+    if (activeBtn) {
+        activeBtn.style.background = 'var(--accent-blue)';
+        activeBtn.style.color = 'white';
+        activeBtn.style.border = 'none';
+    }
+    
+    const searchVal = searchDict ? searchDict.value : '';
+    renderDictionary(searchVal);
+};
+
+function renderDictionary(filter = '') {
+    if (!dictGrid) return;
+    dictGrid.innerHTML = '';
+    const q = (filter || '').trim().toLowerCase();
+    let count = 0;
+
+    // Render Daily Words
+    if (currentDictCategory === 'all' || currentDictCategory === 'words') {
+        const filteredWords = DAILY_ISL_WORDS.filter(w => {
+            if (!q) return true;
+            return w.word.toLowerCase().includes(q) ||
+                   w.hindi.toLowerCase().includes(q) ||
+                   w.gesture.toLowerCase().includes(q) ||
+                   w.category.toLowerCase().includes(q);
+        });
+
+        filteredWords.forEach(w => {
+            count++;
+            const card = document.createElement('div');
+            card.className = 'dict-card word-card';
+            card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+                    <span class="word-badge">${w.icon}</span>
+                    <span style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; background:rgba(255,255,255,0.06); padding:2px 8px; border-radius:6px; color:var(--text-muted); font-weight:600;">${w.category}</span>
+                </div>
+                <div class="word-title">${w.word}</div>
+                <div class="word-hindi">${w.hindi}</div>
+                <div class="word-desc">${w.gesture}</div>
+                <div class="word-actions">
+                    <button class="word-btn word-btn-speak" onclick="speakWord('${w.word.replace(/'/g, "\\'")}')">📢 Speak</button>
+                    <button class="word-btn word-btn-insert" onclick="insertQuickPhrase('${w.word.replace(/'/g, "\\'")}')">➕ Add to Text</button>
+                </div>
+            `;
+            dictGrid.appendChild(card);
+        });
+    }
+
+    // Render Alphabet A-Z
+    if (currentDictCategory === 'all' || currentDictCategory === 'alphabet') {
+        const filteredAlpha = alphabet.filter(letter => {
+            if (!q) return true;
+            return letter.toLowerCase() === q || ('letter ' + letter).includes(q) || ('alphabet ' + letter).includes(q);
+        });
+
+        filteredAlpha.forEach(letter => {
+            count++;
+            const card = document.createElement('div');
+            card.className = 'dict-card';
+            
+            const img = document.createElement('img');
+            img.src = `/static/dict/${letter}.jpg`;
+            img.alt = `Sign for ${letter}`;
+            img.onerror = () => { img.src = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjMzMzIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiM2NjYiPk5vIEltYWdlPC90ZXh0Pjwvc3ZnPg=='; };
+            
+            const label = document.createElement('div');
+            label.className = 'dict-label';
+            label.textContent = letter.toUpperCase();
+            
+            card.appendChild(img);
+            card.appendChild(label);
+            dictGrid.appendChild(card);
+        });
+    }
+
+    if (count === 0) {
+        const emptyMsg = document.createElement('div');
+        emptyMsg.style.cssText = 'grid-column: 1/-1; text-align: center; padding: 3rem 1rem; color: var(--text-muted); font-size: 1rem;';
+        emptyMsg.innerHTML = `🔍 No signs found for "<strong>${q}</strong>". Try searching for Hello, Water, Thank You, or letters A-Z.`;
+        dictGrid.appendChild(emptyMsg);
+    }
+}
+
+if (searchDict) {
+    searchDict.addEventListener('input', (e) => renderDictionary(e.target.value));
+}
+renderDictionary();
+
+// ===== TEACH AI — AUTOMATIC ASYNC RECORDING & AUTO-RETRAIN =====
+let isCapturing = false;
+let recordCount = 0;
+
+function startAutoRecording() {
+    const letter = document.getElementById('teachLetterInput').value.trim();
+    if (!letter) return alert("Please enter a letter A-Z!");
+    
+    let btn = document.getElementById('recordDataBtn');
+    let statusMsg = document.getElementById('teachStatusMsg');
+    btn.disabled = true;
+    
+    // 3-2-1 Countdown
+    let secs = 3;
+    btn.textContent = `GET READY... ${secs}`;
+    btn.style.background = "var(--accent-orange)";
+    statusMsg.textContent = '🟡 Hold your sign in the camera frame...';
+    statusMsg.style.color = '#f59e0b';
+    
+    let countdownInterval = setInterval(() => {
+        secs--;
+        if (secs > 0) {
+            btn.textContent = `GET READY... ${secs}`;
+        } else {
+            clearInterval(countdownInterval);
+            btn.textContent = "🔴 RECORDING...";
+            btn.style.background = "var(--accent-red)";
+            statusMsg.textContent = '🔴 Capturing sign now — keep holding!';
+            statusMsg.style.color = '#ef4444';
+            document.getElementById('teachRecordBadge').style.display = 'flex';
+            startCapture(letter.toLowerCase());
+        }
+    }, 1000);
+}
+
+async function startCapture(letter) {
+    isCapturing = true;
+    recordCount = 0;
+    let progressBar = document.getElementById('teachProgressBar');
+    let statusMsg = document.getElementById('teachStatusMsg');
+    let btn = document.getElementById('recordDataBtn');
+    
+    const TARGET_FRAMES = 25; // 25 clean frames are captured rapidly
+    let noHandStreak = 0;
+    
+    while (isCapturing && recordCount < TARGET_FRAMES) {
+        if (!video.videoWidth) {
+            await new Promise(r => setTimeout(r, 100));
+            continue;
+        }
+        
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        if (currentFacingMode === 'user') {
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+        }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        const imageData = canvas.toDataURL('image/jpeg', 0.8);
+        
+        try {
+            const res = await fetch('/capture', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ letter: letter, image: imageData })
+            });
+            const data = await res.json();
+            
+            if (!isCapturing) break;
+            
+            if (data.status === 'success') {
+                recordCount++;
+                noHandStreak = 0;
+                let pct = Math.round((recordCount / TARGET_FRAMES) * 100);
+                progressBar.style.width = pct + '%';
+                statusMsg.textContent = `🟢 Captured ${recordCount}/${TARGET_FRAMES} frames (${pct}%)`;
+                statusMsg.style.color = '#10b981';
+                btn.textContent = `🔴 RECORDING... ${pct}%`;
+            } else {
+                noHandStreak++;
+                if (noHandStreak > 5) {
+                    statusMsg.textContent = `⚠️ Hand not detected — bring hand into the preview! (${recordCount}/${TARGET_FRAMES})`;
+                    statusMsg.style.color = '#f59e0b';
+                }
+            }
+        } catch (err) {
+            console.error("Capture frame error:", err);
+        }
+        
+        // Small delay between frames for stable recording
+        await new Promise(r => setTimeout(r, 70));
+    }
+    
+    if (isCapturing && recordCount >= TARGET_FRAMES) {
+        finishCapture();
+    }
+}
+
+function finishCapture() {
+    isCapturing = false;
+    let btn = document.getElementById('recordDataBtn');
+    let statusMsg = document.getElementById('teachStatusMsg');
+    let progressBar = document.getElementById('teachProgressBar');
+    
+    btn.textContent = "✅ Captured!";
+    btn.style.background = "var(--accent-green)";
+    progressBar.style.width = '100%';
+    document.getElementById('teachRecordBadge').style.display = 'none';
+    
+    // Automatically trigger fast retraining
+    retrainAI();
+}
+
+function retrainAI() {
+    let retrainBtn = document.getElementById('retrainBtn');
+    let statusMsg = document.getElementById('teachStatusMsg');
+    
+    retrainBtn.style.display = "block";
+    retrainBtn.textContent = "⚙️ Updating AI Brain... (~2s)";
+    retrainBtn.style.background = "var(--accent-orange)";
+    retrainBtn.disabled = true;
+    
+    statusMsg.textContent = '🧠 AI is training on your new sign now...';
+    statusMsg.style.color = '#3b82f6';
+    
+    fetch('/retrain', { method: 'POST' })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            statusMsg.textContent = '🎉 AI successfully learned your sign! Ready to use!';
+            statusMsg.style.color = '#10b981';
+            retrainBtn.textContent = "✅ Done!";
+            retrainBtn.style.background = "var(--accent-green)";
+            setTimeout(() => closeTeachModal(), 1200);
+        } else {
+            statusMsg.textContent = '❌ Error: ' + data.msg;
+            statusMsg.style.color = '#ef4444';
+            retrainBtn.textContent = "🧠 Retrain AI Brain";
+            retrainBtn.style.background = "var(--gradient-3)";
+            retrainBtn.disabled = false;
+        }
+    }).catch(e => {
+        statusMsg.textContent = '❌ Server error';
+        statusMsg.style.color = '#ef4444';
+        console.error(e);
+    });
+}

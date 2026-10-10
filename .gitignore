@@ -1,0 +1,19 @@
+# Python virtual environment
+venv/
+env/
+.env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Raw image datasets (huge download folders not needed to run app)
+csv_ISL/
+dataset_ISL/
+new_dataset_ISL/
+
+# Tunnel binary, archives & logs
+cloudflared.exe
+*.log
+*.zip
