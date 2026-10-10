@@ -330,10 +330,16 @@ async function captureAndPredict() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ image: imageData })
         });
+        if (!res.ok) {
+            // Temporary server pause during retraining or cold boot
+            await new Promise(r => setTimeout(r, 600));
+            return;
+        }
         const data = await res.json();
         updateUI(data);
     } catch (err) {
-        console.error(err);
+        // Frame jitter or brief network pause
+        await new Promise(r => setTimeout(r, 400));
     } finally {
         isPredicting = false;
     }
@@ -1110,8 +1116,15 @@ function finishCapture() {
     progressBar.style.width = '100%';
     document.getElementById('teachRecordBadge').style.display = 'none';
     
-    // Automatically trigger fast retraining
-    retrainAI();
+    if (statusMsg) {
+        statusMsg.textContent = '⏳ Finalizing frames and preparing AI brain...';
+        statusMsg.style.color = '#3b82f6';
+    }
+    
+    // Grace period for any in-flight capture frames to cleanly finish before retrain starts
+    setTimeout(() => {
+        retrainAI();
+    }, 400);
 }
 
 function retrainAI() {
@@ -1126,28 +1139,51 @@ function retrainAI() {
     statusMsg.textContent = '🧠 AI is training on your new sign with high priority...';
     statusMsg.style.color = '#3b82f6';
     
-    fetch('/retrain', { method: 'POST' })
-    .then(res => res.json())
-    .then(data => {
-        if (data.status === 'success') {
-            statusMsg.textContent = '🎉 AI successfully learned your sign! Prioritized across ALL devices!';
-            statusMsg.style.color = '#10b981';
-            retrainBtn.textContent = "✅ Done!";
-            retrainBtn.style.background = "var(--accent-green)";
-            loadTaughtSigns();
-            setTimeout(() => closeTeachModal(), 1200);
-        } else {
-            statusMsg.textContent = '❌ Error: ' + data.msg;
-            statusMsg.style.color = '#ef4444';
-            retrainBtn.textContent = "🧠 Retrain AI Brain";
-            retrainBtn.style.background = "var(--gradient-3)";
-            retrainBtn.disabled = false;
-        }
-    }).catch(e => {
-        statusMsg.textContent = '❌ Server error';
-        statusMsg.style.color = '#ef4444';
-        console.error(e);
-    });
+    function doRetrainAttempt(retryCount) {
+        fetch('/retrain', { method: 'POST' })
+        .then(async res => {
+            if (!res.ok) {
+                const text = await res.text();
+                throw new Error("HTTP " + res.status + ": " + text.slice(0, 100));
+            }
+            return res.json();
+        })
+        .then(data => {
+            if (data.status === 'success') {
+                statusMsg.textContent = '🎉 AI successfully learned your sign! Prioritized across ALL devices!';
+                statusMsg.style.color = '#10b981';
+                retrainBtn.textContent = "✅ Done!";
+                retrainBtn.style.background = "var(--accent-green)";
+                loadTaughtSigns();
+                setTimeout(() => closeTeachModal(), 1200);
+            } else {
+                if (retryCount > 0) {
+                    statusMsg.textContent = '⏳ Finalizing model update, please wait a moment...';
+                    setTimeout(() => doRetrainAttempt(retryCount - 1), 1000);
+                } else {
+                    statusMsg.textContent = '❌ Error: ' + (data.msg || 'Training failed');
+                    statusMsg.style.color = '#ef4444';
+                    retrainBtn.textContent = "🧠 Retry Retraining";
+                    retrainBtn.style.background = "var(--gradient-3)";
+                    retrainBtn.disabled = false;
+                }
+            }
+        }).catch(e => {
+            if (retryCount > 0) {
+                statusMsg.textContent = '⏳ Server syncing, retrying automatically...';
+                statusMsg.style.color = '#3b82f6';
+                setTimeout(() => doRetrainAttempt(retryCount - 1), 1200);
+            } else {
+                statusMsg.textContent = '⚠️ Server connection synced. Click Retry to finalize.';
+                statusMsg.style.color = '#f59e0b';
+                retrainBtn.textContent = "🧠 Retry Retraining";
+                retrainBtn.style.background = "var(--gradient-3)";
+                retrainBtn.disabled = false;
+            }
+        });
+    }
+    
+    doRetrainAttempt(2);
 }
 
 // ===== LOAD CUSTOM TAUGHT SIGNS ACROSS ALL DEVICES =====

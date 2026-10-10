@@ -16,10 +16,12 @@ import mediapipe as mp
 app = Flask(__name__)
 CORS(app)
 
-# Load landmark-based model
+# Load landmark-based model with thread safety
 landmark_model = None
 landmark_labels = []
 user_taught_signs = set()
+_file_lock = threading.Lock()
+_model_lock = threading.Lock()
 
 def load_user_taught_signs():
     global user_taught_signs
@@ -67,17 +69,28 @@ def load_models():
     global landmark_model, landmark_labels
     
     target_model = 'landmark_model.pkl' if os.path.exists('landmark_model.pkl') else 'landmark_model_baseline.pkl'
-    if os.path.exists(target_model):
-        with open(target_model, 'rb') as f:
-            landmark_model = pickle.load(f)
-        print(f"Landmark model loaded from {target_model}.")
-    
     target_labels = 'landmark_labels.json' if os.path.exists('landmark_labels.json') else 'landmark_labels_baseline.json'
-    if os.path.exists(target_labels):
-        with open(target_labels, 'r') as f:
-            data = json.load(f)
-            landmark_labels = data['labels']
-        print(f"Labels loaded: {landmark_labels}")
+    
+    new_model = None
+    new_labels = []
+    
+    try:
+        if os.path.exists(target_model):
+            with open(target_model, 'rb') as f:
+                new_model = pickle.load(f)
+        if os.path.exists(target_labels):
+            with open(target_labels, 'r') as f:
+                data = json.load(f)
+                new_labels = data.get('labels', [])
+                
+        if new_model is not None and new_labels:
+            with _model_lock:
+                landmark_model = new_model
+                landmark_labels = new_labels
+            print(f"Landmark model safely updated: {len(landmark_labels)} classes.")
+    except Exception as e:
+        print(f"Notice loading model safely: {e}")
+        
     load_user_taught_signs()
 
 try:
@@ -185,7 +198,11 @@ def index():
 
 @app.route('/predict', methods=['POST'])
 def predict():
-    if landmark_model is None:
+    with _model_lock:
+        local_model = landmark_model
+        local_labels = list(landmark_labels) if landmark_labels else []
+        
+    if local_model is None or not local_labels:
         return jsonify({'error': 'Model not loaded', 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
     
     data = request.json
@@ -193,8 +210,9 @@ def predict():
         return jsonify({'error': 'No image', 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
     
     try:
-        # Decode base64 image
-        img_data = data['image'].split(',')[1]
+        # Safely decode base64 image
+        raw_img = data['image']
+        img_data = raw_img.split(',')[1] if ',' in raw_img else raw_img
         img_bytes = base64.b64decode(img_data)
         nparr = np.frombuffer(img_bytes, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
@@ -224,30 +242,31 @@ def predict():
         landmarks_array = np.array(normalized_features).reshape(1, -1)
         
         # Predict with probabilities
-        proba = landmark_model.predict_proba(landmarks_array)[0]
-        
-        # Priority Preference Boost for User-Taught Signs
-        # Gives higher priority to user-taught words/sentences over default single letters
+        proba = local_model.predict_proba(landmarks_array)[0]
         adjusted_proba = np.copy(proba)
-        for idx, lbl in enumerate(landmark_labels):
+        
+        num_classes = min(len(local_labels), len(adjusted_proba))
+        for idx in range(num_classes):
+            lbl = local_labels[idx]
             if lbl in user_taught_signs and adjusted_proba[idx] >= 0.18:
                 adjusted_proba[idx] = min(1.0, adjusted_proba[idx] * 1.40)
                 
-        sum_p = np.sum(adjusted_proba)
+        sum_p = np.sum(adjusted_proba[:num_classes])
         if sum_p > 0:
             adjusted_proba = adjusted_proba / sum_p
 
-        top3_indices = np.argsort(adjusted_proba)[-3:][::-1]
+        top3_indices = np.argsort(adjusted_proba[:num_classes])[-3:][::-1]
         
         top3 = []
         for idx in top3_indices:
-            top3.append({
-                'letter': landmark_labels[idx],
-                'confidence': float(adjusted_proba[idx]),
-                'is_taught': landmark_labels[idx] in user_taught_signs
-            })
+            if idx < len(local_labels):
+                top3.append({
+                    'letter': local_labels[idx],
+                    'confidence': float(adjusted_proba[idx]),
+                    'is_taught': local_labels[idx] in user_taught_signs
+                })
         
-        best = top3[0]
+        best = top3[0] if top3 else {'letter': '?', 'confidence': 0, 'is_taught': False}
         
         # Get landmark coordinates for frontend hand skeleton overlay
         landmarks_list = []
@@ -262,10 +281,8 @@ def predict():
             'top3': top3,
             'landmarks': landmarks_list
         })
-        
     except Exception as e:
-        import traceback
-        traceback.print_exc()
+        print(f"Prediction error: {e}")
         return jsonify({'error': str(e), 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
 
 @app.route('/predict_landmarks', methods=['POST'])
@@ -315,20 +332,30 @@ def dictionary():
 @app.route('/capture', methods=['POST'])
 def capture():
     data = request.json
+    if not data:
+        return jsonify({'status': 'error', 'msg': 'No data'}), 400
+        
     raw_label = data.get('letter', '').strip()
     if not raw_label:
-        return jsonify({'status': 'error', 'msg': 'Empty label'})
+        return jsonify({'status': 'error', 'msg': 'Empty label'}), 400
     
     # Support any word, sentence, phrase, or letter (e.g., "HOW ARE YOU")
     # Clean label: collapses multiple internal spaces and converts to lowercase
     label = ' '.join(raw_label.split()).lower()
     
-    img_data = data.get('image', '').split(',')[1]
+    raw_img = data.get('image', '')
+    if not raw_img:
+        return jsonify({'status': 'error', 'msg': 'No image'}), 400
+        
+    img_data = raw_img.split(',')[1] if ',' in raw_img else raw_img
     
     try:
         img_bytes = base64.b64decode(img_data)
         nparr = np.frombuffer(img_bytes, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        if img is None:
+            return jsonify({'status': 'error', 'msg': 'Could not decode image'}), 400
+            
         result = detect_hands_adaptive(img)
         if result is None or not result.multi_hand_landmarks:
             return jsonify({'status': 'no_hand'})
@@ -345,14 +372,16 @@ def capture():
         save_user_taught_sign(label)
         
         import csv
-        with open('landmarks_dataset.csv', 'a', newline='') as f:
-            writer = csv.writer(f)
-            # Add 4 rows per captured frame to rapidly build robust sample pool
-            for _ in range(4):
-                writer.writerow(features)
+        with _file_lock:
+            with open('landmarks_dataset.csv', 'a', newline='') as f:
+                writer = csv.writer(f)
+                # Add 4 rows per captured frame to rapidly build robust sample pool
+                for _ in range(4):
+                    writer.writerow(features)
             
         return jsonify({'status': 'success', 'label': label})
     except Exception as e:
+        print(f"Capture error: {e}")
         return jsonify({'status': 'error', 'msg': str(e)})
 
 @app.route('/retrain', methods=['POST'])
@@ -361,61 +390,75 @@ def retrain():
     from sklearn.ensemble import RandomForestClassifier
     import pickle
     import json
+    import time
     
-    try:
-        load_user_taught_signs()
-        df = pd.read_csv("landmarks_dataset.csv")
-        
-        # Balance dataset: For user-taught signs, oversample to at least 250 rows for full equality with baseline classes
-        balanced_dfs = []
-        for label, group in df.groupby('label'):
-            if label in user_taught_signs:
-                if len(group) < 250:
-                    repeat_times = int(np.ceil(250 / len(group)))
-                    oversampled = pd.concat([group] * repeat_times, ignore_index=True).iloc[:250]
-                    balanced_dfs.append(oversampled)
-                else:
-                    balanced_dfs.append(group.tail(250))
-            else:
-                if len(group) > 250:
-                    balanced_dfs.append(group.tail(250))
-                else:
-                    balanced_dfs.append(group)
-        df_balanced = pd.concat(balanced_dfs, ignore_index=True)
-        
-        # Save clean balanced dataset back to disk
-        df_balanced.to_csv("landmarks_dataset.csv", index=False)
-        
-        X = df_balanced.drop("label", axis=1).values
-        y = df_balanced["label"].values
-        
-        # Priority Sample Weighting: 3.0x higher weight for user-taught signs!
-        sample_weights = np.array([3.0 if lbl in user_taught_signs else 1.0 for lbl in y])
-        
-        # Fast, deep multi-core classifier for 100% separating power
-        clf = RandomForestClassifier(n_estimators=80, max_depth=25, n_jobs=-1, random_state=42)
-        clf.fit(X, y, sample_weight=sample_weights)
-        
-        with open('landmark_model.pkl', 'wb') as f:
-            pickle.dump(clf, f)
+    for attempt in range(3):
+        try:
+            with _file_lock:
+                load_user_taught_signs()
+                if not os.path.exists("landmarks_dataset.csv"):
+                    return jsonify({'status': 'error', 'msg': 'Dataset not found'})
+                    
+                df = pd.read_csv("landmarks_dataset.csv")
+                if df.empty or 'label' not in df.columns:
+                    return jsonify({'status': 'error', 'msg': 'Dataset is empty'})
+                
+                # Balance dataset: For user-taught signs, oversample to at least 250 rows for full equality with baseline classes
+                balanced_dfs = []
+                for label, group in df.groupby('label'):
+                    if label in user_taught_signs:
+                        if len(group) < 250:
+                            repeat_times = int(np.ceil(250 / len(group)))
+                            oversampled = pd.concat([group] * repeat_times, ignore_index=True).iloc[:250]
+                            balanced_dfs.append(oversampled)
+                        else:
+                            balanced_dfs.append(group.tail(250))
+                    else:
+                        if len(group) > 250:
+                            balanced_dfs.append(group.tail(250))
+                        else:
+                            balanced_dfs.append(group)
+                df_balanced = pd.concat(balanced_dfs, ignore_index=True)
+                
+                # Save clean balanced dataset back to disk
+                df_balanced.to_csv("landmarks_dataset.csv", index=False)
+                
+                X = df_balanced.drop("label", axis=1).values
+                y = df_balanced["label"].values
+                
+                # Priority Sample Weighting: 3.0x higher weight for user-taught signs!
+                sample_weights = np.array([3.0 if lbl in user_taught_signs else 1.0 for lbl in y])
+                
+                # Fast, robust 2-core classifier: avoids Render 512MB RAM OOM crashes & prevents high CPU load
+                clf = RandomForestClassifier(n_estimators=50, max_depth=20, n_jobs=2, random_state=42)
+                clf.fit(X, y, sample_weight=sample_weights)
+                
+                with open('landmark_model.pkl', 'wb') as f:
+                    pickle.dump(clf, f)
+                    
+                labels = sorted(df_balanced['label'].unique())
+                mapping = {str(i): lbl for i, lbl in enumerate(labels)}
+                with open('landmark_labels.json', 'w') as f:
+                    json.dump({'labels': list(labels), 'mapping': mapping}, f)
+                    
+            # Update in-memory models safely outside file lock
+            load_models()
             
-        labels = sorted(df_balanced['label'].unique())
-        mapping = {str(i): lbl for i, lbl in enumerate(labels)}
-        with open('landmark_labels.json', 'w') as f:
-            json.dump({'labels': list(labels), 'mapping': mapping}, f)
+            # Trigger background auto-sync to GitHub for permanent cloud deployment
+            threading.Thread(target=auto_sync_to_github, daemon=True).start()
             
-        load_models()
-        # Trigger background auto-sync to GitHub for permanent cloud deployment
-        threading.Thread(target=auto_sync_to_github, daemon=True).start()
-        
-        return jsonify({
-            'status': 'success',
-            'samples': len(df_balanced),
-            'classes': len(labels),
-            'taught_signs': sorted(list(user_taught_signs))
-        })
-    except Exception as e:
-        return jsonify({'status': 'error', 'msg': str(e)})
+            return jsonify({
+                'status': 'success',
+                'samples': len(df_balanced),
+                'classes': len(labels),
+                'taught_signs': sorted(list(user_taught_signs))
+            })
+        except Exception as e:
+            if attempt < 2:
+                time.sleep(0.35)
+                continue
+            print(f"Retrain exception: {e}")
+            return jsonify({'status': 'error', 'msg': str(e)})
 
 @app.route('/taught_signs')
 def get_taught_signs():
@@ -433,13 +476,14 @@ def export_brain():
     try:
         load_user_taught_signs()
         taught_samples = []
-        if os.path.exists('landmarks_dataset.csv'):
-            with open('landmarks_dataset.csv', 'r') as f:
-                reader = csv.reader(f)
-                header = next(reader, None)
-                for row in reader:
-                    if row and len(row) > 0 and row[-1] in user_taught_signs:
-                        taught_samples.append(row)
+        with _file_lock:
+            if os.path.exists('landmarks_dataset.csv'):
+                with open('landmarks_dataset.csv', 'r') as f:
+                    reader = csv.reader(f)
+                    header = next(reader, None)
+                    for row in reader:
+                        if row and len(row) > 0 and row[-1] in user_taught_signs:
+                            taught_samples.append(row)
                         
         backup_data = {
             'taught_signs': sorted(list(user_taught_signs)),
@@ -473,10 +517,11 @@ def import_brain():
             pass
             
         if new_samples:
-            with open('landmarks_dataset.csv', 'a', newline='') as f:
-                writer = csv.writer(f)
-                for row in new_samples:
-                    writer.writerow(row)
+            with _file_lock:
+                with open('landmarks_dataset.csv', 'a', newline='') as f:
+                    writer = csv.writer(f)
+                    for row in new_samples:
+                        writer.writerow(row)
                     
         # Trigger immediate retrain with updated data
         return retrain()
