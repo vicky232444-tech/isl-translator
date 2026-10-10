@@ -6,7 +6,7 @@
     <title>ISL Translator ✨</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=26">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=27">
 </head>
 <body>
     <!-- Animated background blobs -->
@@ -34,6 +34,7 @@
             <button class="tab active" data-tab="translator">📷 Live Camera & Translator</button>
             <button class="tab" data-tab="dictionary">📖 Dictionary</button>
             <button class="tab" data-tab="learn">🎬 Learn ISL (Videos)</button>
+            <button class="tab" data-tab="feedback">💬 Feedback & Community</button>
             <button class="tab" data-tab="about">ℹ️ About</button>
         </nav>
 
@@ -97,11 +98,16 @@
 
                     <!-- Text Section (Sentence Communicator) -->
                     <div class="card text-card">
-                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                             <h3>💬 Sentence Communicator</h3>
-                            <button class="pill" id="modeToggleBtn" style="cursor:pointer; background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#93c5fd;" onclick="toggleSpeechMode()">
-                                🗣️ Mode: <span id="modeLabel">Sentences & Words</span>
-                            </button>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <select id="voiceSelect" onchange="changeHumanVoice(this.value)" style="background:rgba(255,255,255,0.08); color:var(--text-primary); border:1px solid var(--border); border-radius:10px; padding:5px 8px; font-size:0.8rem; font-weight:600; cursor:pointer; outline:none;" title="Select Natural Human Voice">
+                                    <option value="auto">🎙️ Natural Human Voice (Auto)</option>
+                                </select>
+                                <button class="pill" id="modeToggleBtn" style="cursor:pointer; background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#93c5fd;" onclick="toggleSpeechMode()">
+                                    🗣️ Mode: <span id="modeLabel">Sentences & Words</span>
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Custom Taught Signs Bar (Shared Across All Devices) -->
@@ -266,6 +272,73 @@
             </div>
         </div>
 
+        <!-- Feedback & Community Tab -->
+        <div class="tab-content" id="tab-feedback">
+            <div class="feedback-grid">
+                <!-- Feedback Submission Form -->
+                <div class="card feedback-card">
+                    <div class="card-header">
+                        <h3>💬 Share Your Feedback & Suggestions</h3>
+                    </div>
+                    <form id="feedbackForm" onsubmit="submitUserFeedback(event)" class="feedback-form">
+                        <div class="form-group">
+                            <label>⭐ Your Rating:</label>
+                            <div class="star-rating" id="starRatingGroup">
+                                <span class="star selected" data-val="1" onclick="setFeedbackRating(1)">★</span>
+                                <span class="star selected" data-val="2" onclick="setFeedbackRating(2)">★</span>
+                                <span class="star selected" data-val="3" onclick="setFeedbackRating(3)">★</span>
+                                <span class="star selected" data-val="4" onclick="setFeedbackRating(4)">★</span>
+                                <span class="star selected" data-val="5" onclick="setFeedbackRating(5)">★</span>
+                                <input type="hidden" id="feedbackRatingInput" value="5">
+                                <span id="ratingLabel" class="rating-badge">5.0 ★ Excellent</span>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="feedbackCategory">📌 Category:</label>
+                            <select id="feedbackCategory" class="feedback-input">
+                                <option value="Speed & 60 FPS Smoothness">⚡ Speed & 60 FPS Smoothness</option>
+                                <option value="Sign Recognition Accuracy">🎯 Sign Recognition Accuracy</option>
+                                <option value="Natural Human Voice">🗣️ Natural Human Voice & Audio</option>
+                                <option value="Mobile & Desktop UI">📱 Mobile & Desktop UI Experience</option>
+                                <option value="Request New Daily Signs">✋ Request New Daily Signs</option>
+                                <option value="Feature Suggestion">💡 Feature Suggestion</option>
+                                <option value="Bug / Error Report">🐞 Bug / Error Report</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="feedbackName">👤 Your Name or College (Optional):</label>
+                            <input type="text" id="feedbackName" class="feedback-input" placeholder="e.g. Vicky (CSE Student)">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="feedbackMessage">✍️ Your Feedback / Message:</label>
+                            <textarea id="feedbackMessage" class="feedback-input" rows="4" placeholder="Tell us how the translator worked, what you liked, or any new signs you want us to add..." required></textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-wide" id="feedbackSubmitBtn" style="background:var(--gradient-3); border:none; margin-top:6px;">
+                            🚀 Submit Feedback
+                        </button>
+                        <p id="feedbackAlertMsg" style="display:none; margin-top:10px; font-size:0.9rem; font-weight:700; text-align:center;"></p>
+                    </form>
+                </div>
+
+                <!-- Community Feedback Wall -->
+                <div class="card feedback-wall-card">
+                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <h3>🌟 Community Reviews (<span id="feedbackCountSpan">3</span>)</h3>
+                        <div class="pill" style="background:rgba(16,185,129,0.18); color:#6ee7b7; border:1px solid rgba(16,185,129,0.4); font-size:0.82rem;">
+                            ⭐ <span id="avgRatingSpan">5.0</span> / 5.0 Rating
+                        </div>
+                    </div>
+                    <div class="feedback-list" id="feedbackListContainer">
+                        <div style="padding:2rem; text-align:center; color:var(--text-muted);">Loading community reviews...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- About Tab -->
         <div class="tab-content" id="tab-about">
             <div class="card">
@@ -365,6 +438,6 @@
     </style>
 
     <!-- Load scripts -->
-    <script src="{{ url_for('static', filename='script.js') }}?v=26"></script>
+    <script src="{{ url_for('static', filename='script.js') }}?v=27"></script>
 </body>
 </html>

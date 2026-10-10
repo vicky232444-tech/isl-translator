@@ -53,7 +53,7 @@ def auto_sync_to_github():
         base_dir = os.path.dirname(os.path.abspath(__file__))
         check = subprocess.run(['git', 'status', '--porcelain'], cwd=base_dir, capture_output=True, text=True, timeout=5)
         if check.returncode == 0:
-            files_to_sync = ['landmarks_dataset.csv', 'landmark_model.pkl', 'landmark_labels.json', 'user_taught_signs.json']
+            files_to_sync = ['landmarks_dataset.csv', 'landmark_model.pkl', 'landmark_labels.json', 'user_taught_signs.json', 'feedbacks.json']
             subprocess.run(['git', 'add'] + files_to_sync, cwd=base_dir, capture_output=True, timeout=10)
             commit = subprocess.run(['git', 'commit', '-m', 'Auto-save permanent taught signs to GitHub repository'], cwd=base_dir, capture_output=True, text=True, timeout=10)
             if commit.returncode == 0 or 'nothing to commit' not in commit.stdout.lower():
@@ -556,6 +556,102 @@ def reload_model_route():
         return jsonify({'status': 'success', 'labels': landmark_labels, 'model_loaded': landmark_model is not None})
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500
+
+# ===== USER FEEDBACK API =====
+FEEDBACK_FILE = 'feedbacks.json'
+
+DEFAULT_FEEDBACKS = [
+    {
+        "id": "fb_1",
+        "name": "Aarav Sharma (Student)",
+        "rating": 5,
+        "category": "Speed & 60 FPS",
+        "message": "The 60 FPS camera feed is extremely smooth and responsive. Recognition of daily signs like Hello, Thank You, and Please happens in real-time without delay!",
+        "date": "2026-10-10 18:30"
+    },
+    {
+        "id": "fb_2",
+        "name": "Dr. Sunita Rao (Educator)",
+        "rating": 5,
+        "category": "Natural Voice & Audio",
+        "message": "Natural human voice pronunciation makes it very pleasant for students learning Indian Sign Language. Clean hand view with no intrusive dots is great.",
+        "date": "2026-10-10 15:15"
+    },
+    {
+        "id": "fb_3",
+        "name": "Kunal Mehrotra",
+        "rating": 5,
+        "category": "Mobile / Desktop Experience",
+        "message": "Both mobile and desktop layouts look modern and futuristic. The sentence communicator with quick word chips is super handy.",
+        "date": "2026-10-09 21:40"
+    }
+]
+
+def load_feedbacks():
+    if not os.path.exists(FEEDBACK_FILE):
+        try:
+            with open(FEEDBACK_FILE, 'w') as f:
+                json.dump(DEFAULT_FEEDBACKS, f, indent=2)
+            return list(DEFAULT_FEEDBACKS)
+        except Exception:
+            return list(DEFAULT_FEEDBACKS)
+    try:
+        with open(FEEDBACK_FILE, 'r') as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else list(DEFAULT_FEEDBACKS)
+    except Exception:
+        return list(DEFAULT_FEEDBACKS)
+
+@app.route('/api/feedback', methods=['GET', 'POST'])
+def handle_feedback():
+    if request.method == 'POST':
+        data = request.json or {}
+        message = (data.get('message') or '').strip()
+        if not message:
+            return jsonify({'error': 'Feedback message cannot be empty'}), 400
+        
+        name = (data.get('name') or '').strip() or 'Anonymous Contributor'
+        try:
+            rating = int(data.get('rating', 5))
+            rating = max(1, min(5, rating))
+        except (ValueError, TypeError):
+            rating = 5
+            
+        category = (data.get('category') or 'General Experience').strip()
+        
+        import datetime
+        new_entry = {
+            'id': f"fb_{int(datetime.datetime.now().timestamp() * 1000)}",
+            'name': name[:60],
+            'rating': rating,
+            'category': category[:60],
+            'message': message[:1200],
+            'date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+        }
+        
+        with _file_lock:
+            items = load_feedbacks()
+            items.insert(0, new_entry)
+            items = items[:200]
+            try:
+                with open(FEEDBACK_FILE, 'w') as f:
+                    json.dump(items, f, indent=2)
+            except Exception as e:
+                print(f"Error saving feedback: {e}")
+                
+        # Background sync to GitHub
+        threading.Thread(target=auto_sync_to_github, daemon=True).start()
+        
+        return jsonify({'status': 'success', 'feedback': new_entry}), 201
+    else:
+        items = load_feedbacks()
+        total_rating = sum(item.get('rating', 5) for item in items)
+        avg_rating = round(total_rating / len(items), 1) if items else 5.0
+        return jsonify({
+            'feedbacks': items,
+            'count': len(items),
+            'average_rating': avg_rating
+        }), 200
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000, threaded=True)

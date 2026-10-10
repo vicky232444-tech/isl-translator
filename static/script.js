@@ -26,45 +26,95 @@ let stableCount = 0;
 const STABLE_THRESHOLD = 4;
 let lastAddedLetter = "";
 
-// ===== HUMAN VOICE (Web Speech API) =====
+// ===== NATURAL HUMAN VOICE ENGINE (Web Speech API) =====
 let speechSynth = window.speechSynthesis;
-let bestVoice = null;
+let naturalVoice = null;
+let allAvailableVoices = [];
 
 function loadVoices() {
-    let voices = speechSynth.getVoices();
-    if (voices.length === 0) return;
+    if (!speechSynth) return;
+    allAvailableVoices = speechSynth.getVoices() || [];
+    if (allAvailableVoices.length === 0) return;
+
+    // Filter to English and Indian speech voices
+    const enVoices = allAvailableVoices.filter(v => v.lang.startsWith('en') || v.lang.startsWith('hi'));
     
-    // Priority order: Google voices > Microsoft Online voices > Microsoft Desktop > Any English
-    let priorities = [
-        v => v.name.includes('Google') && v.lang.startsWith('en'),
-        v => v.name.includes('Microsoft') && v.name.includes('Online') && v.lang.startsWith('en'),
-        v => v.name.includes('Zira') || v.name.includes('David') || v.name.includes('Mark'),
-        v => v.name.includes('Jenny') || v.name.includes('Aria') || v.name.includes('Guy'),
-        v => v.lang === 'en-IN',
-        v => v.lang === 'en-US',
-        v => v.lang === 'en-GB',
-        v => v.lang.startsWith('en')
-    ];
-    
-    for (let pFn of priorities) {
-        let found = voices.find(pFn);
-        if (found) { bestVoice = found; return; }
+    // Check for saved user preference
+    const savedURI = localStorage.getItem('isl_preferred_voice');
+    if (savedURI) {
+        naturalVoice = allAvailableVoices.find(v => v.voiceURI === savedURI) || null;
     }
-    bestVoice = voices[0];
+
+    if (!naturalVoice) {
+        // High-Fidelity Natural Human Voice Priority (avoids robotic voices like David/Zira Desktop):
+        const naturalPriorities = [
+            v => (v.name.includes('Natural') || v.name.includes('Online')) && (v.name.includes('Jenny') || v.name.includes('Aria') || v.name.includes('Guy')),
+            v => (v.name.includes('Natural') || v.name.includes('Online')) && v.lang.startsWith('en'),
+            v => v.name.includes('Google') && (v.name.includes('UK') || v.name.includes('US') || v.name.includes('Female')),
+            v => v.name.includes('Samantha') || v.name.includes('Karen') || v.name.includes('Siri'),
+            v => (v.name.includes('Neerja') || v.name.includes('Prabhat') || v.lang === 'en-IN'),
+            v => v.name.includes('Google') && v.lang.startsWith('en'),
+            v => !v.name.includes('Desktop') && !v.name.includes('David') && !v.name.includes('Mark') && !v.name.includes('Zira') && v.lang.startsWith('en'),
+            v => v.lang.startsWith('en')
+        ];
+
+        for (let pFn of naturalPriorities) {
+            let found = allAvailableVoices.find(pFn);
+            if (found) { naturalVoice = found; break; }
+        }
+    }
+    if (!naturalVoice && allAvailableVoices.length > 0) naturalVoice = allAvailableVoices[0];
+
+    // Populate Voice Select Dropdown
+    const voiceSelect = document.getElementById('voiceSelect');
+    if (voiceSelect && enVoices.length > 0) {
+        voiceSelect.innerHTML = '';
+        
+        const autoOpt = document.createElement('option');
+        autoOpt.value = 'auto';
+        const vName = naturalVoice ? naturalVoice.name.replace(/Microsoft |Google /g, '').slice(0, 24) : 'Natural Voice';
+        autoOpt.textContent = `🎙️ ${vName} (Natural)`;
+        voiceSelect.appendChild(autoOpt);
+
+        enVoices.slice(0, 15).forEach(v => {
+            const opt = document.createElement('option');
+            opt.value = v.voiceURI;
+            let label = v.name.replace(/Microsoft |Google /g, '');
+            if (label.length > 26) label = label.slice(0, 26) + '...';
+            opt.textContent = `🗣️ ${label}`;
+            if (savedURI && v.voiceURI === savedURI) opt.selected = true;
+            voiceSelect.appendChild(opt);
+        });
+    }
 }
+
+window.changeHumanVoice = function(voiceURI) {
+    if (voiceURI === 'auto') {
+        localStorage.removeItem('isl_preferred_voice');
+        naturalVoice = null;
+        loadVoices();
+    } else {
+        const found = allAvailableVoices.find(v => v.voiceURI === voiceURI);
+        if (found) {
+            naturalVoice = found;
+            localStorage.setItem('isl_preferred_voice', voiceURI);
+        }
+    }
+    speakWord("Natural human voice ready.");
+};
+
 speechSynth.onvoiceschanged = loadVoices;
 loadVoices();
-// Retry after a delay (some browsers load voices late)
-setTimeout(loadVoices, 500);
-setTimeout(loadVoices, 1500);
+setTimeout(loadVoices, 300);
+setTimeout(loadVoices, 1200);
 
 function speakCharacter(char) {
     if (!speechSynth) return;
     speechSynth.cancel(); // stop any pending speech
     let utterance = new SpeechSynthesisUtterance(char.toUpperCase());
-    if (bestVoice) utterance.voice = bestVoice;
-    utterance.rate = 0.9;   // slightly slow for clarity
-    utterance.pitch = 1.0;  // natural pitch
+    if (naturalVoice) utterance.voice = naturalVoice;
+    utterance.rate = 0.95;  // Natural conversational cadence
+    utterance.pitch = 1.0;  // Natural warm pitch
     utterance.volume = 1.0;
     speechSynth.speak(utterance);
 }
@@ -73,9 +123,9 @@ function speakWord(word) {
     if (!speechSynth || !word.trim()) return;
     speechSynth.cancel();
     let utterance = new SpeechSynthesisUtterance(word);
-    if (bestVoice) utterance.voice = bestVoice;
-    utterance.rate = 0.85;
-    utterance.pitch = 1.0;
+    if (naturalVoice) utterance.voice = naturalVoice;
+    utterance.rate = 0.95;  // Natural human speaking cadence
+    utterance.pitch = 1.0;  // Natural tone
     utterance.volume = 1.0;
     speechSynth.speak(utterance);
 }
@@ -86,7 +136,11 @@ document.querySelectorAll('.tab').forEach(tab => {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
         tab.classList.add('active');
-        document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+        const target = document.getElementById('tab-' + tab.dataset.tab);
+        if (target) target.classList.add('active');
+        if (tab.dataset.tab === 'feedback') {
+            loadCommunityFeedbacks();
+        }
     });
 });
 
@@ -569,19 +623,30 @@ function drawLandmarks(landmarks) {
     }
 }
 
-// ===== 3D CARD TILT & DEPTH INTERACTION =====
+// ===== 3D CARD TILT & DEPTH INTERACTION (SCROLL-SAFE & TOUCH-SAFE) =====
 function init3DCardTilt() {
-    const cards = document.querySelectorAll('.card');
-    cards.forEach(card => {
+    // 1. NEVER tilt on touchscreens, mobile phones, or tablets (prevents touch jitter)
+    if (window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) {
+        return;
+    }
+    
+    // 2. Only tilt floating decorative cards (NEVER tilt dictionary or scrollable cards)
+    const tiltableCards = document.querySelectorAll('.prediction-card');
+    tiltableCards.forEach(card => {
         card.addEventListener('mousemove', e => {
+            // Abort immediately if cursor is over interactive controls or scroll containers
+            if (e.target.closest('button, select, input, textarea, a, .dict-grid, .feedback-list, .quick-phrases-bar')) {
+                card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateY(0px)';
+                return;
+            }
             const rect = card.getBoundingClientRect();
             const x = e.clientX - rect.left;
             const y = e.clientY - rect.top;
             const centerX = rect.width / 2;
             const centerY = rect.height / 2;
-            const rotateX = ((y - centerY) / centerY) * -4.0;
-            const rotateY = ((x - centerX) / centerX) * 4.0;
-            card.style.transform = `perspective(1000px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-3px)`;
+            const rotateX = ((y - centerY) / centerY) * -3.5;
+            const rotateY = ((x - centerX) / centerX) * 3.5;
+            card.style.transform = `perspective(1000px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-2px)`;
         });
         card.addEventListener('mouseleave', () => {
             card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateY(0px)';
@@ -593,6 +658,144 @@ if (document.readyState === 'loading') {
 } else {
     init3DCardTilt();
 }
+
+// ===== USER FEEDBACK & COMMUNITY REVIEWS SYSTEM =====
+let selectedFeedbackRating = 5;
+
+function setFeedbackRating(val) {
+    selectedFeedbackRating = val;
+    const inputEl = document.getElementById('feedbackRatingInput');
+    if (inputEl) inputEl.value = val;
+    
+    const stars = document.querySelectorAll('#starRatingGroup .star');
+    stars.forEach(s => {
+        const sVal = parseInt(s.dataset.val);
+        if (sVal <= val) {
+            s.classList.add('selected');
+        } else {
+            s.classList.remove('selected');
+        }
+    });
+    
+    const label = document.getElementById('ratingLabel');
+    const descriptions = {
+        5: "5.0 ★ Excellent (Super Smooth)",
+        4: "4.0 ★ Very Good",
+        3: "3.0 ★ Good (Minor suggestions)",
+        2: "2.0 ★ Fair",
+        1: "1.0 ★ Needs Work"
+    };
+    if (label) label.textContent = descriptions[val] || `${val}.0 ★`;
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+async function loadCommunityFeedbacks() {
+    const listEl = document.getElementById('feedbackListContainer');
+    if (!listEl) return;
+    try {
+        const res = await fetch('/api/feedback');
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = data.feedbacks || [];
+        const countSpan = document.getElementById('feedbackCountSpan');
+        const avgSpan = document.getElementById('avgRatingSpan');
+        if (countSpan) countSpan.textContent = data.count || items.length;
+        if (avgSpan) avgSpan.textContent = data.average_rating || '5.0';
+
+        if (items.length === 0) {
+            listEl.innerHTML = '<div style="padding:2rem; text-align:center; color:var(--text-muted);">No feedback yet. Be the first to share your experience!</div>';
+            return;
+        }
+
+        listEl.innerHTML = items.map(fb => {
+            const stars = '★'.repeat(fb.rating || 5) + '☆'.repeat(5 - (fb.rating || 5));
+            return `
+                <div class="feedback-item">
+                    <div class="feedback-item-header">
+                        <div>
+                            <span class="feedback-item-name">${escapeHtml(fb.name || 'Anonymous User')}</span>
+                            <span class="feedback-category-badge">${escapeHtml(fb.category || 'General')}</span>
+                        </div>
+                        <div class="feedback-item-stars">${stars}</div>
+                    </div>
+                    <p class="feedback-item-text">${escapeHtml(fb.message || '')}</p>
+                    <div class="feedback-item-date">🕒 ${escapeHtml(fb.date || '')}</div>
+                </div>
+            `;
+        }).join('');
+    } catch (err) {
+        console.warn("Could not load feedbacks:", err);
+    }
+}
+
+async function submitUserFeedback(e) {
+    if (e) e.preventDefault();
+    const alertEl = document.getElementById('feedbackAlertMsg');
+    const btn = document.getElementById('feedbackSubmitBtn');
+    const name = document.getElementById('feedbackName').value.trim();
+    const category = document.getElementById('feedbackCategory').value;
+    const message = document.getElementById('feedbackMessage').value.trim();
+    const rating = selectedFeedbackRating;
+
+    if (!message) {
+        if (alertEl) {
+            alertEl.style.display = 'block';
+            alertEl.style.color = '#ef4444';
+            alertEl.textContent = '⚠️ Please enter your feedback message.';
+        }
+        return;
+    }
+
+    if (btn) btn.disabled = true;
+    if (alertEl) {
+        alertEl.style.display = 'block';
+        alertEl.style.color = '#38bdf8';
+        alertEl.textContent = 'Submitting your feedback...';
+    }
+
+    try {
+        const res = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, rating, category, message })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            if (alertEl) {
+                alertEl.style.color = '#10b981';
+                alertEl.textContent = '🎉 Thank you! Your feedback has been recorded and saved!';
+            }
+            document.getElementById('feedbackMessage').value = '';
+            await loadCommunityFeedbacks();
+            setTimeout(() => {
+                if (alertEl) alertEl.style.display = 'none';
+            }, 4500);
+        } else {
+            if (alertEl) {
+                alertEl.style.color = '#ef4444';
+                alertEl.textContent = 'Error: ' + (data.error || 'Failed to submit.');
+            }
+        }
+    } catch (err) {
+        if (alertEl) {
+            alertEl.style.color = '#ef4444';
+            alertEl.textContent = 'Connection error submitting feedback.';
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+// Pre-load feedbacks when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    loadCommunityFeedbacks();
+});
 
 // ===== SENTENCE COMMUNICATOR & SPEECH ENGINE =====
 let speechMode = 'sentence'; // 'sentence' (default) or 'alphabet'
