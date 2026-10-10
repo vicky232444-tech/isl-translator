@@ -343,10 +343,12 @@ function updateUI(data) {
     if (data.error) return;
 
     // Instantly clear ghost structure if no hand detected
+    const taughtBadgeEl = document.getElementById('taughtBadge');
     if (!data.hand_detected || data.letter === '?') {
         currentLetterEl.textContent = '?';
         currentLetterEl.style.fontSize = '7.5rem';
         currentLetterEl.style.color = 'var(--text-primary)';
+        if (taughtBadgeEl) taughtBadgeEl.style.display = 'none';
         confidenceEl.textContent = '0';
         confidenceBar.style.width = '0%';
         stableLetter = "";
@@ -362,12 +364,20 @@ function updateUI(data) {
     const displaySign = rawSign.replace(/_/g, ' ').toUpperCase();
     
     currentLetterEl.textContent = displaySign;
-    if (displaySign.length > 5) {
-        currentLetterEl.style.fontSize = '2.4rem';
+    if (displaySign.length > 20) {
+        currentLetterEl.style.fontSize = '1.7rem';
+    } else if (displaySign.length > 12) {
+        currentLetterEl.style.fontSize = '2.2rem';
+    } else if (displaySign.length > 5) {
+        currentLetterEl.style.fontSize = '3.0rem';
     } else if (displaySign.length > 1) {
-        currentLetterEl.style.fontSize = '3.6rem';
+        currentLetterEl.style.fontSize = '4.2rem';
     } else {
         currentLetterEl.style.fontSize = '7.5rem';
+    }
+
+    if (taughtBadgeEl) {
+        taughtBadgeEl.style.display = data.is_taught ? 'block' : 'none';
     }
     
     confidenceEl.textContent = conf;
@@ -995,7 +1005,7 @@ let recordCount = 0;
 
 function startAutoRecording() {
     const letter = document.getElementById('teachLetterInput').value.trim();
-    if (!letter) return alert("Please enter a letter A-Z!");
+    if (!letter) return alert("Please enter any word, sentence, or sign to teach!");
     
     let btn = document.getElementById('recordDataBtn');
     let statusMsg = document.getElementById('teachStatusMsg');
@@ -1019,7 +1029,7 @@ function startAutoRecording() {
             statusMsg.textContent = '🔴 Capturing sign now — keep holding!';
             statusMsg.style.color = '#ef4444';
             document.getElementById('teachRecordBadge').style.display = 'flex';
-            startCapture(letter.toLowerCase());
+            startCapture(letter);
         }
     }, 1000);
 }
@@ -1109,21 +1119,22 @@ function retrainAI() {
     let statusMsg = document.getElementById('teachStatusMsg');
     
     retrainBtn.style.display = "block";
-    retrainBtn.textContent = "⚙️ Updating AI Brain... (~2s)";
+    retrainBtn.textContent = "⚙️ Prioritizing & Updating AI Brain... (~2s)";
     retrainBtn.style.background = "var(--accent-orange)";
     retrainBtn.disabled = true;
     
-    statusMsg.textContent = '🧠 AI is training on your new sign now...';
+    statusMsg.textContent = '🧠 AI is training on your new sign with high priority...';
     statusMsg.style.color = '#3b82f6';
     
     fetch('/retrain', { method: 'POST' })
     .then(res => res.json())
     .then(data => {
         if (data.status === 'success') {
-            statusMsg.textContent = '🎉 AI successfully learned your sign! Ready to use!';
+            statusMsg.textContent = '🎉 AI successfully learned your sign! Prioritized across ALL devices!';
             statusMsg.style.color = '#10b981';
             retrainBtn.textContent = "✅ Done!";
             retrainBtn.style.background = "var(--accent-green)";
+            loadTaughtSigns();
             setTimeout(() => closeTeachModal(), 1200);
         } else {
             statusMsg.textContent = '❌ Error: ' + data.msg;
@@ -1138,3 +1149,35 @@ function retrainAI() {
         console.error(e);
     });
 }
+
+// ===== LOAD CUSTOM TAUGHT SIGNS ACROSS ALL DEVICES =====
+async function loadTaughtSigns() {
+    try {
+        const res = await fetch('/taught_signs');
+        const data = await res.json();
+        const container = document.getElementById('taughtSignsList');
+        if (!container) return;
+        if (data.status === 'success' && data.taught_signs && data.taught_signs.length > 0) {
+            container.innerHTML = '';
+            data.taught_signs.forEach(sign => {
+                const cleanDisplay = sign.toUpperCase();
+                const chip = document.createElement('button');
+                chip.className = 'phrase-chip';
+                chip.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+                chip.style.background = 'rgba(16, 185, 129, 0.15)';
+                chip.style.color = '#6ee7b7';
+                chip.style.fontWeight = 'bold';
+                chip.innerHTML = `✨ ${cleanDisplay}`;
+                chip.onclick = () => insertQuickPhrase(cleanDisplay);
+                container.appendChild(chip);
+            });
+        } else {
+            container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">None taught yet. Click \'Teach AI\' to add any word or sentence!</span>';
+        }
+    } catch (err) {
+        console.warn("Could not load taught signs:", err);
+    }
+}
+
+// Load taught signs on startup
+loadTaughtSigns();

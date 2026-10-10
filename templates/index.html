@@ -79,6 +79,7 @@
                         </div>
                         <div class="prediction-display">
                             <div class="big-letter" id="currentLetter">?</div>
+                            <div id="taughtBadge" style="display:none; margin: 4px auto 8px; background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #6ee7b7; padding: 3px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; width: fit-content; letter-spacing: 0.5px;">✨ Custom Taught Sign</div>
                             <div class="confidence-bar-container">
                                 <div class="confidence-bar" id="confidenceBar" style="width: 0%"></div>
                             </div>
@@ -94,6 +95,14 @@
                             <button class="pill" id="modeToggleBtn" style="cursor:pointer; background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#93c5fd;" onclick="toggleSpeechMode()">
                                 🗣️ Mode: <span id="modeLabel">Sentences & Words</span>
                             </button>
+                        </div>
+
+                        <!-- Custom Taught Signs Bar (Shared Across All Devices) -->
+                        <div class="quick-phrases-bar" id="taughtSignsBar" style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px;">
+                            <span class="phrases-label" style="color: #6ee7b7; font-weight: 700;">✨ Custom Taught Signs:</span>
+                            <div class="phrases-scroll" id="taughtSignsList">
+                                <span style="color: var(--text-muted); font-size: 0.85rem;">None taught yet. Click 'Teach AI' to add any word or sentence!</span>
+                            </div>
                         </div>
 
                         <!-- Quick Phrase Chips -->
@@ -284,8 +293,8 @@
     <!-- Teach Modal overlay -->
     <div id="teachModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); backdrop-filter:blur(8px); z-index:9999; justify-content:center; align-items:center; padding:15px; box-sizing:border-box;">
         <div style="background:rgba(20,20,30,0.98); padding:24px 18px; border-radius:20px; width:100%; max-width:440px; margin:auto; text-align:center; color:white; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 20px 40px rgba(0,0,0,0.6); box-sizing:border-box;">
-            <h2 style="margin-top:0; font-family:'Space Grotesk', sans-serif; background:var(--gradient-3); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-size:1.4rem;">Teach AI a Sign</h2>
-            <p style="color:#9ca3af; font-size:13px; margin-bottom:12px;">Show your sign in the preview below. The AI will learn YOUR exact hand shape!</p>
+            <h2 style="margin-top:0; font-family:'Space Grotesk', sans-serif; background:var(--gradient-3); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-size:1.4rem;">Teach AI Any Word or Sentence</h2>
+            <p style="color:#9ca3af; font-size:13px; margin-bottom:12px;">Teach any sign for ANY word or sentence! The AI learns and prioritizes your sign across ALL devices in real time.</p>
             
             <!-- Live Camera Preview -->
             <div id="teachPreviewContainer" style="width:100%; height:200px; background:#000; border-radius:14px; margin-bottom:12px; overflow:hidden; position:relative; border: 2px solid rgba(16, 185, 129, 0.3);">
@@ -304,7 +313,7 @@
                 <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); width:60%; height:75%; border:2px dashed rgba(16, 185, 129, 0.4); border-radius:12px; pointer-events:none;"></div>
             </div>
 
-            <input type="text" id="teachLetterInput" maxlength="20" placeholder="Word or Letter (e.g. HELLO, A)" style="width:100%; max-width:280px; box-sizing:border-box; font-size:17px; text-align:center; padding:10px; border-radius:12px; border:2px solid #3b82f6; background:rgba(0,0,0,0.3); color:white; text-transform:uppercase; margin-bottom:12px; font-weight:bold;">
+            <input type="text" id="teachLetterInput" maxlength="60" placeholder="Type any word or sentence (e.g. HOW ARE YOU, GOOD MORNING, A)" style="width:100%; max-width:350px; box-sizing:border-box; font-size:15px; text-align:center; padding:10px; border-radius:12px; border:2px solid #3b82f6; background:rgba(0,0,0,0.3); color:white; text-transform:uppercase; margin-bottom:12px; font-weight:bold;">
             
             <div id="teachStatusMsg" style="color:#10b981; font-size:14px; font-weight:600; margin-bottom:12px; min-height:20px;"></div>
 

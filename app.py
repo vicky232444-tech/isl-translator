@@ -19,6 +19,30 @@ CORS(app)
 # Load landmark-based model
 landmark_model = None
 landmark_labels = []
+user_taught_signs = set()
+
+def load_user_taught_signs():
+    global user_taught_signs
+    if os.path.exists('user_taught_signs.json'):
+        try:
+            with open('user_taught_signs.json', 'r') as f:
+                data = json.load(f)
+                user_taught_signs = set(data.get('taught_signs', []))
+        except Exception as e:
+            print(f"Notice loading taught signs: {e}")
+            user_taught_signs = set()
+    else:
+        user_taught_signs = set()
+
+def save_user_taught_sign(label):
+    global user_taught_signs
+    load_user_taught_signs()
+    user_taught_signs.add(label)
+    try:
+        with open('user_taught_signs.json', 'w') as f:
+            json.dump({'taught_signs': sorted(list(user_taught_signs))}, f, indent=2)
+    except Exception as e:
+        print(f"Notice saving taught sign: {e}")
 
 def load_models():
     global landmark_model, landmark_labels
@@ -35,6 +59,7 @@ def load_models():
             data = json.load(f)
             landmark_labels = data['labels']
         print(f"Labels loaded: {landmark_labels}")
+    load_user_taught_signs()
 
 try:
     load_models()
@@ -181,13 +206,26 @@ def predict():
         
         # Predict with probabilities
         proba = landmark_model.predict_proba(landmarks_array)[0]
-        top3_indices = np.argsort(proba)[-3:][::-1]
+        
+        # Priority Preference Boost for User-Taught Signs
+        # Gives higher priority to user-taught words/sentences over default single letters
+        adjusted_proba = np.copy(proba)
+        for idx, lbl in enumerate(landmark_labels):
+            if lbl in user_taught_signs and adjusted_proba[idx] >= 0.18:
+                adjusted_proba[idx] = min(1.0, adjusted_proba[idx] * 1.40)
+                
+        sum_p = np.sum(adjusted_proba)
+        if sum_p > 0:
+            adjusted_proba = adjusted_proba / sum_p
+
+        top3_indices = np.argsort(adjusted_proba)[-3:][::-1]
         
         top3 = []
         for idx in top3_indices:
             top3.append({
                 'letter': landmark_labels[idx],
-                'confidence': float(proba[idx])
+                'confidence': float(adjusted_proba[idx]),
+                'is_taught': landmark_labels[idx] in user_taught_signs
             })
         
         best = top3[0]
@@ -200,6 +238,7 @@ def predict():
         return jsonify({
             'letter': best['letter'],
             'confidence': best['confidence'],
+            'is_taught': best.get('is_taught', False),
             'hand_detected': True,
             'top3': top3,
             'landmarks': landmarks_list
@@ -257,7 +296,14 @@ def dictionary():
 @app.route('/capture', methods=['POST'])
 def capture():
     data = request.json
-    letter = data.get('letter', '').lower()
+    raw_label = data.get('letter', '').strip()
+    if not raw_label:
+        return jsonify({'status': 'error', 'msg': 'Empty label'})
+    
+    # Support any word, sentence, phrase, or letter (e.g., "HOW ARE YOU")
+    # Clean label: collapses multiple internal spaces and converts to lowercase
+    label = ' '.join(raw_label.split()).lower()
+    
     img_data = data.get('image', '').split(',')[1]
     
     try:
@@ -274,16 +320,19 @@ def capture():
         h2 = detected_hands[1] if len(detected_hands) > 1 else None
         
         features = normalize_two_hands(h1, h2)
-        features.append(letter)
+        features.append(label)
+        
+        # Save custom taught sign to user_taught_signs.json so it's prioritized across devices
+        save_user_taught_sign(label)
         
         import csv
         with open('landmarks_dataset.csv', 'a', newline='') as f:
             writer = csv.writer(f)
-            # Add 2 rows per captured frame to bolster user training without runaway dataset bloat
-            writer.writerow(features)
-            writer.writerow(features)
+            # Add 4 rows per captured frame to rapidly build robust sample pool
+            for _ in range(4):
+                writer.writerow(features)
             
-        return jsonify({'status': 'success'})
+        return jsonify({'status': 'success', 'label': label})
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)})
 
@@ -295,15 +344,24 @@ def retrain():
     import json
     
     try:
+        load_user_taught_signs()
         df = pd.read_csv("landmarks_dataset.csv")
         
-        # Balance dataset: Cap each class at max 250 samples (keeps user's latest clean signs)
+        # Balance dataset: For user-taught signs, oversample to at least 250 rows for full equality with baseline classes
         balanced_dfs = []
         for label, group in df.groupby('label'):
-            if len(group) > 250:
-                balanced_dfs.append(group.tail(250))
+            if label in user_taught_signs:
+                if len(group) < 250:
+                    repeat_times = int(np.ceil(250 / len(group)))
+                    oversampled = pd.concat([group] * repeat_times, ignore_index=True).iloc[:250]
+                    balanced_dfs.append(oversampled)
+                else:
+                    balanced_dfs.append(group.tail(250))
             else:
-                balanced_dfs.append(group)
+                if len(group) > 250:
+                    balanced_dfs.append(group.tail(250))
+                else:
+                    balanced_dfs.append(group)
         df_balanced = pd.concat(balanced_dfs, ignore_index=True)
         
         # Save clean balanced dataset back to disk
@@ -312,21 +370,39 @@ def retrain():
         X = df_balanced.drop("label", axis=1).values
         y = df_balanced["label"].values
         
+        # Priority Sample Weighting: 3.0x higher weight for user-taught signs!
+        sample_weights = np.array([3.0 if lbl in user_taught_signs else 1.0 for lbl in y])
+        
         # Fast, deep multi-core classifier for 100% separating power
         clf = RandomForestClassifier(n_estimators=80, max_depth=25, n_jobs=-1, random_state=42)
-        clf.fit(X, y)
+        clf.fit(X, y, sample_weight=sample_weights)
         
         with open('landmark_model.pkl', 'wb') as f:
             pickle.dump(clf, f)
             
         labels = sorted(df_balanced['label'].unique())
+        mapping = {str(i): lbl for i, lbl in enumerate(labels)}
         with open('landmark_labels.json', 'w') as f:
-            json.dump({'labels': list(labels)}, f)
+            json.dump({'labels': list(labels), 'mapping': mapping}, f)
             
         load_models()
-        return jsonify({'status': 'success', 'samples': len(df_balanced)})
+        return jsonify({
+            'status': 'success',
+            'samples': len(df_balanced),
+            'classes': len(labels),
+            'taught_signs': sorted(list(user_taught_signs))
+        })
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)})
+
+@app.route('/taught_signs')
+def get_taught_signs():
+    load_user_taught_signs()
+    return jsonify({
+        'status': 'success',
+        'taught_signs': sorted(list(user_taught_signs)),
+        'total_classes': len(landmark_labels)
+    })
 
 @app.route('/reload_model', methods=['GET', 'POST'])
 def reload_model_route():
