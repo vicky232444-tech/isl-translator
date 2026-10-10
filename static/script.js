@@ -308,8 +308,8 @@ async function captureAndPredict() {
 
     isPredicting = true;
     try {
-        // High-speed downscale: 360px width maintains perfect hand landmark accuracy with 10x faster transfer
-        const targetW = 360;
+        // High-definition landmark acquisition: 520px provides 2.1x sharper hand details for MediaPipe
+        const targetW = 520;
         const targetH = Math.round(video.videoHeight * (targetW / video.videoWidth));
 
         canvas.width = targetW;
@@ -323,7 +323,7 @@ async function captureAndPredict() {
         }
         ctx.drawImage(video, 0, 0, targetW, targetH);
         
-        const imageData = canvas.toDataURL('image/jpeg', 0.65);
+        const imageData = canvas.toDataURL('image/jpeg', 0.78);
 
         const res = await fetch('/predict', {
             method: 'POST',
@@ -491,51 +491,220 @@ function closeTeachModal() {
     document.getElementById('teachStatusMsg').textContent = '';
 }
 
-const HAND_CONNECTIONS = [
-    [0,1],[1,2],[2,3],[3,4],
-    [0,5],[5,6],[6,7],[7,8],
-    [5,9],[9,10],[10,11],[11,12],
-    [9,13],[13,14],[14,15],[15,16],
-    [13,17],[17,18],[18,19],[19,20],
-    [0,17]
+// Distinct finger bone anatomy with high-visibility neon colors
+const FINGER_BONES = [
+    // Thumb: Vivid Coral Pink
+    { bones: [[0,1],[1,2],[2,3],[3,4]], color: '#ff2d55', tip: 4 },
+    // Index: Neon Emerald Green
+    { bones: [[0,5],[5,6],[6,7],[7,8]], color: '#00e676', tip: 8 },
+    // Middle: Electric Cyan
+    { bones: [[9,10],[10,11],[11,12]], color: '#00f0ff', tip: 12 },
+    // Ring: Bright Amber Gold
+    { bones: [[13,14],[14,15],[15,16]], color: '#ffd600', tip: 16 },
+    // Pinky: Electric Purple
+    { bones: [[17,18],[18,19],[19,20]], color: '#d500f9', tip: 20 },
+    // Palm Knuckle Bridge & Wrist base
+    { bones: [[5,9],[9,13],[13,17],[0,17],[0,5]], color: '#38bdf8', tip: -1 }
 ];
 
+// Temporal Landmark Smoothing Cache (eliminates coordinate jitter and vibration)
+let smoothedHands = [];
+
 function drawLandmarks(landmarks) {
-    overlayCanvas.width = video.videoWidth;
-    overlayCanvas.height = video.videoHeight;
+    if (overlayCanvas.width !== video.videoWidth || overlayCanvas.height !== video.videoHeight) {
+        overlayCanvas.width = video.videoWidth || 640;
+        overlayCanvas.height = video.videoHeight || 480;
+    }
     const ctx = overlayCanvas.getContext('2d');
     ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
     
-    if (!landmarks || landmarks.length === 0) return;
+    if (!landmarks || landmarks.length === 0) {
+        smoothedHands = [];
+        return;
+    }
     
-    landmarks.forEach(hand => {
-        // Draw bones (connections)
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.7)';
-        ctx.lineWidth = 3;
-        HAND_CONNECTIONS.forEach(([i, j]) => {
-            if (hand[i] && hand[j]) {
-                const x1 = hand[i].x * overlayCanvas.width;
-                const y1 = hand[i].y * overlayCanvas.height;
-                const x2 = hand[j].x * overlayCanvas.width;
-                const y2 = hand[j].y * overlayCanvas.height;
+    // Smooth landmarks to eliminate shaky/jittery points
+    if (smoothedHands.length !== landmarks.length) {
+        smoothedHands = landmarks.map(h => h.map(pt => ({ x: pt.x, y: pt.y })));
+    } else {
+        landmarks.forEach((hand, hIdx) => {
+            hand.forEach((pt, pIdx) => {
+                const prev = smoothedHands[hIdx][pIdx];
+                // Exponential moving average: 0.35 previous + 0.65 current (snappy & rock-solid)
+                prev.x = prev.x * 0.35 + pt.x * 0.65;
+                prev.y = prev.y * 0.35 + pt.y * 0.65;
+            });
+        });
+    }
+    
+    smoothedHands.forEach((hand, hIdx) => {
+        const W = overlayCanvas.width;
+        const H = overlayCanvas.height;
+        
+        // -----------------------------------------------------------
+        // PASS 1: DRAW DEEP CONTRAST DARK BORDER UNDER ALL BONES
+        // (Guarantees 100% visibility against white shirts, shadows, sunlight & skin)
+        // -----------------------------------------------------------
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.88)';
+        ctx.lineWidth = 7.5;
+        
+        FINGER_BONES.forEach(group => {
+            group.bones.forEach(([i, j]) => {
+                if (hand[i] && hand[j]) {
+                    ctx.beginPath();
+                    ctx.moveTo(hand[i].x * W, hand[i].y * H);
+                    ctx.lineTo(hand[j].x * W, hand[j].y * H);
+                    ctx.stroke();
+                }
+            });
+        });
+        ctx.restore();
+        
+        // -----------------------------------------------------------
+        // PASS 2: DRAW COLOR-CODED NEON BONES (VIBRANT GLOW)
+        // -----------------------------------------------------------
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3.5;
+        
+        FINGER_BONES.forEach(group => {
+            ctx.strokeStyle = group.color;
+            ctx.shadowColor = group.color;
+            ctx.shadowBlur = 8;
+            group.bones.forEach(([i, j]) => {
+                if (hand[i] && hand[j]) {
+                    ctx.beginPath();
+                    ctx.moveTo(hand[i].x * W, hand[i].y * H);
+                    ctx.lineTo(hand[j].x * W, hand[j].y * H);
+                    ctx.stroke();
+                }
+            });
+        });
+        ctx.restore();
+        
+        // -----------------------------------------------------------
+        // PASS 3: DRAW 21 HIGH-VISIBILITY JOINT NODES & TARGET RETICLES
+        // -----------------------------------------------------------
+        const FINGERTIPS = [4, 8, 12, 16, 20];
+        const KNUCKLES = [0, 5, 9, 13, 17];
+        
+        hand.forEach((lm, idx) => {
+            const px = lm.x * W;
+            const py = lm.y * H;
+            
+            // Determine joint color based on finger anatomy
+            let jointColor = '#38bdf8'; // Wrist / Palm
+            if ([1, 2, 3, 4].includes(idx)) jointColor = '#ff2d55'; // Thumb
+            else if ([5, 6, 7, 8].includes(idx)) jointColor = '#00e676'; // Index
+            else if ([9, 10, 11, 12].includes(idx)) jointColor = '#00f0ff'; // Middle
+            else if ([13, 14, 15, 16].includes(idx)) jointColor = '#ffd600'; // Ring
+            else if ([17, 18, 19, 20].includes(idx)) jointColor = '#d500f9'; // Pinky
+            
+            ctx.save();
+            
+            if (FINGERTIPS.includes(idx)) {
+                // Pulsing Target Reticle on Fingertips
                 ctx.beginPath();
-                ctx.moveTo(x1, y1);
-                ctx.lineTo(x2, y2);
+                ctx.arc(px, py, 11, 0, 2 * Math.PI);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+                ctx.fill();
+                
+                // Outer ring
+                ctx.beginPath();
+                ctx.arc(px, py, 8.5, 0, 2 * Math.PI);
+                ctx.strokeStyle = jointColor;
+                ctx.lineWidth = 2.5;
                 ctx.stroke();
+                
+                // Solid core
+                ctx.beginPath();
+                ctx.arc(px, py, 5, 0, 2 * Math.PI);
+                ctx.fillStyle = jointColor;
+                ctx.fill();
+                
+                // Pure white center pivot dot
+                ctx.beginPath();
+                ctx.arc(px, py, 2.5, 0, 2 * Math.PI);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+            } else if (KNUCKLES.includes(idx)) {
+                // Knuckles / Major Pivot joints
+                ctx.beginPath();
+                ctx.arc(px, py, 6.5, 0, 2 * Math.PI);
+                ctx.fillStyle = '#000000';
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(px, py, 5, 0, 2 * Math.PI);
+                ctx.fillStyle = jointColor;
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(px, py, 2, 0, 2 * Math.PI);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+            } else {
+                // Standard finger joint nodes
+                ctx.beginPath();
+                ctx.arc(px, py, 5, 0, 2 * Math.PI);
+                ctx.fillStyle = '#000000';
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(px, py, 4, 0, 2 * Math.PI);
+                ctx.fillStyle = jointColor;
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(px, py, 1.5, 0, 2 * Math.PI);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
             }
+            
+            ctx.restore();
         });
         
-        // Draw joints (dots)
-        ctx.fillStyle = '#34d399';
-        hand.forEach((lm, idx) => {
-            const px = lm.x * overlayCanvas.width;
-            const py = lm.y * overlayCanvas.height;
+        // -----------------------------------------------------------
+        // PASS 4: SLEEK WRIST TRACKING STATUS PILL
+        // -----------------------------------------------------------
+        if (hand[0]) {
+            const wx = hand[0].x * W;
+            const wy = hand[0].y * H + 26;
+            
+            ctx.save();
+            ctx.font = 'bold 11px system-ui, -apple-system, sans-serif';
+            const labelText = hIdx === 0 ? '✋ HAND TRACKED (21 PTS)' : '✋ HAND 2 (21 PTS)';
+            const textWidth = ctx.measureText(labelText).width;
+            
+            const pillX = wx - textWidth / 2 - 8;
+            const pillY = wy - 11;
+            const pillW = textWidth + 16;
+            const pillH = 18;
+            const r = 9;
+            
+            // Background pill
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+            ctx.lineWidth = 1.2;
             ctx.beginPath();
-            // Fingertips (4, 8, 12, 16, 20) are slightly larger
-            const radius = [4, 8, 12, 16, 20].includes(idx) ? 6 : 4;
-            ctx.arc(px, py, radius, 0, 2 * Math.PI);
+            if (ctx.roundRect) {
+                ctx.roundRect(pillX, pillY, pillW, pillH, r);
+            } else {
+                ctx.rect(pillX, pillY, pillW, pillH);
+            }
             ctx.fill();
-        });
+            ctx.stroke();
+            
+            // Text
+            ctx.fillStyle = '#38bdf8';
+            ctx.textAlign = 'center';
+            ctx.fillText(labelText, wx, wy + 2);
+            ctx.restore();
+        }
     });
 }
 

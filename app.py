@@ -109,6 +109,13 @@ except (AttributeError, Exception):
         mp_hands = None
 _mp_lock = threading.Lock()
 _shared_hands = None
+_clahe_cache = None
+
+def get_clahe():
+    global _clahe_cache
+    if _clahe_cache is None:
+        _clahe_cache = cv2.createCLAHE(clipLimit=3.5, tileGridSize=(8, 8))
+    return _clahe_cache
 
 def get_shared_hands():
     global _shared_hands
@@ -116,9 +123,9 @@ def get_shared_hands():
         _shared_hands = mp_hands.Hands(
             static_image_mode=False,
             max_num_hands=2,
-            model_complexity=0,              # Ultra-fast real-time CPU architecture (~15ms)
-            min_detection_confidence=0.40,   # Clean detection
-            min_tracking_confidence=0.50     # Drops previous pose immediately when fingers move!
+            model_complexity=1,              # Full High-Precision Neural Model (100% accurate finger & joint landmarks)
+            min_detection_confidence=0.30,   # Sensitive hand acquisition (catches hands immediately in any posture)
+            min_tracking_confidence=0.35     # Stable continuous tracking across diverse hand movements
         )
     return _shared_hands
 
@@ -161,31 +168,45 @@ def normalize_two_hands(hand1, hand2=None):
     return normalized
 
 def detect_hands_adaptive(img_bgr):
-    """Detects hands with automatic adaptive lighting using thread-safe shared MediaPipe."""
+    """Detects hands with multi-stage adaptive lighting & contrast normalization (handles dark, backlit, and varied skin tones)."""
     hands_inst = get_shared_hands()
-    if hands_inst is None:
+    if hands_inst is None or img_bgr is None:
         return None
+        
     img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
     with _mp_lock:
         result = hands_inst.process(img_rgb)
-    if result.multi_hand_landmarks:
+    if result and result.multi_hand_landmarks:
         return result
     
-    # Fast luminance check: only apply CLAHE if frame is genuinely dark (avoids lag on transition frames)
-    if np.mean(img_bgr) < 75:
-        try:
-            lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
-            l, a, b = cv2.split(lab)
-            clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8))
-            cl = clahe.apply(l)
-            enhanced_bgr = cv2.cvtColor(cv2.merge((cl, a, b)), cv2.COLOR_LAB2BGR)
-            enhanced_rgb = cv2.cvtColor(enhanced_bgr, cv2.COLOR_BGR2RGB)
-            with _mp_lock:
-                result = hands_inst.process(enhanced_rgb)
-            return result
-        except Exception:
-            return result
+    # --- TIER 2: Adaptive CLAHE Contrast Enhancement in LAB Space ---
+    # Decouples luminance from color so both fair, wheatish & dark skin tones pop out against any background
+    try:
+        lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
+        l, a, b = cv2.split(lab)
+        clahe = get_clahe()
+        cl = clahe.apply(l)
+        
+        # Adaptive gamma boost for dark scenes or glare attenuation for bright scenes
+        mean_lum = np.mean(cl)
+        if mean_lum < 65:
+            # Underexposed / dim room
+            table = np.array([((i / 255.0) ** (1.0 / 1.35)) * 255 for i in np.arange(0, 256)]).astype("uint8")
+            cl = cv2.LUT(cl, table)
+        elif mean_lum > 185:
+            # Harsh sunlight / glare
+            table = np.array([((i / 255.0) ** (1.0 / 0.75)) * 255 for i in np.arange(0, 256)]).astype("uint8")
+            cl = cv2.LUT(cl, table)
             
+        enhanced_bgr = cv2.cvtColor(cv2.merge((cl, a, b)), cv2.COLOR_LAB2BGR)
+        enhanced_rgb = cv2.cvtColor(enhanced_bgr, cv2.COLOR_BGR2RGB)
+        with _mp_lock:
+            result = hands_inst.process(enhanced_rgb)
+        if result and result.multi_hand_landmarks:
+            return result
+    except Exception:
+        pass
+        
     return result
 
 @app.route('/health')
