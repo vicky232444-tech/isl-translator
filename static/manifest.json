@@ -1,0 +1,18 @@
+{
+  "name": "ISL Translator - Real-time Indian Sign Language",
+  "short_name": "ISL Translator",
+  "description": "Professional 60 FPS Indian Sign Language Real-time Camera Translator & Communicator",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/static/daily_signs_guide.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

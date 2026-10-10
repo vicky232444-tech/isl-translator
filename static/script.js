@@ -108,40 +108,57 @@ loadVoices();
 setTimeout(loadVoices, 300);
 setTimeout(loadVoices, 1200);
 
-function speakCharacter(char) {
-    if (!speechSynth) return;
-    speechSynth.cancel(); // stop any pending speech
-    let utterance = new SpeechSynthesisUtterance(char.toUpperCase());
-    if (naturalVoice) utterance.voice = naturalVoice;
-    utterance.rate = 0.95;  // Natural conversational cadence
-    utterance.pitch = 1.0;  // Natural warm pitch
-    utterance.volume = 1.0;
-    speechSynth.speak(utterance);
-}
+window.speakCharacter = function(char) {
+    if (!('speechSynthesis' in window) || !char) return;
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+    window.speechSynthesis.cancel();
+    setTimeout(() => {
+        let utterance = new SpeechSynthesisUtterance(char.toUpperCase());
+        if (naturalVoice) utterance.voice = naturalVoice;
+        utterance.rate = 0.95;  // Natural conversational cadence
+        utterance.pitch = 1.0;  // Natural warm pitch
+        utterance.volume = 1.0;
+        window.speechSynthesis.speak(utterance);
+    }, 20);
+};
 
-function speakWord(word) {
-    if (!speechSynth || !word.trim()) return;
-    speechSynth.cancel();
-    let utterance = new SpeechSynthesisUtterance(word);
-    if (naturalVoice) utterance.voice = naturalVoice;
-    utterance.rate = 0.95;  // Natural human speaking cadence
-    utterance.pitch = 1.0;  // Natural tone
-    utterance.volume = 1.0;
-    speechSynth.speak(utterance);
-}
+window.speakWord = function(word) {
+    if (!('speechSynthesis' in window) || !word || !word.trim()) return;
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+    window.speechSynthesis.cancel();
+    setTimeout(() => {
+        let utterance = new SpeechSynthesisUtterance(word.trim());
+        if (naturalVoice) utterance.voice = naturalVoice;
+        utterance.rate = 0.95;  // Natural human speaking cadence
+        utterance.pitch = 1.0;  // Natural tone
+        utterance.volume = 1.0;
+        window.speechSynthesis.speak(utterance);
+    }, 20);
+};
 
-// ===== TABS =====
-document.querySelectorAll('.tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-        tab.classList.add('active');
-        const target = document.getElementById('tab-' + tab.dataset.tab);
-        if (target) target.classList.add('active');
-        if (tab.dataset.tab === 'feedback') {
-            loadCommunityFeedbacks();
+// ===== NATIVE APP NAVIGATION & SCREEN SWITCHING (DESKTOP + MOBILE) =====
+window.switchAppTab = function(tabId) {
+    if (!tabId) return;
+    document.querySelectorAll('.tab, .nav-item').forEach(el => {
+        if (el.dataset.tab === tabId) {
+            el.classList.add('active');
+        } else {
+            el.classList.remove('active');
         }
     });
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    const target = document.getElementById('tab-' + tabId);
+    if (target) {
+        target.classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (tabId === 'feedback') {
+        loadCommunityFeedbacks();
+    }
+};
+
+document.querySelectorAll('.tab, .nav-item').forEach(el => {
+    el.addEventListener('click', () => switchAppTab(el.dataset.tab));
 });
 
 // ===== CAMERA (FRONT & BACK / MULTI-WEBCAM SUPPORT) =====
@@ -820,16 +837,73 @@ function toggleSpeechMode() {
     }
 }
 
-function speakFullSentence() {
-    if (!speechSynth || !accumulatedText.trim()) return;
-    speechSynth.cancel();
-    let utterance = new SpeechSynthesisUtterance(accumulatedText.trim());
-    if (bestVoice) utterance.voice = bestVoice;
-    utterance.rate = 0.88;
-    utterance.pitch = 1.0;
-    utterance.volume = 1.0;
-    speechSynth.speak(utterance);
-}
+window.speakFullSentence = function() {
+    if (!('speechSynthesis' in window)) {
+        alert("Speech synthesis is not supported on this browser/device.");
+        return;
+    }
+    
+    // Unpause Web Speech engine if suspended by browser
+    if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+    }
+    window.speechSynthesis.cancel();
+
+    // Extract text from accumulatedText or fallback to textDisplay DOM
+    let textToSpeak = (accumulatedText || '').trim();
+    if (!textToSpeak) {
+        const textEl = document.getElementById('textDisplay');
+        if (textEl) {
+            const clone = textEl.cloneNode(true);
+            const placeholders = clone.querySelectorAll('.placeholder-text');
+            placeholders.forEach(p => p.remove());
+            const domText = (clone.textContent || '').trim();
+            if (domText) textToSpeak = domText;
+        }
+    }
+
+    const btn = document.getElementById('speakSentenceBtn');
+
+    if (!textToSpeak) {
+        const statusEl = document.getElementById('autoTypeStatus');
+        if (statusEl) {
+            statusEl.textContent = 'ℹ️ Sentence is empty! Sign or click words to add text.';
+            statusEl.style.color = '#38bdf8';
+        }
+        speakWord("Sentence is empty. Please sign or select words first.");
+        return;
+    }
+
+    // Small delay ensures previous speech cancel is fully flushed by audio driver
+    setTimeout(() => {
+        let utterance = new SpeechSynthesisUtterance(textToSpeak);
+        if (naturalVoice) utterance.voice = naturalVoice;
+        utterance.rate = 0.95;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+
+        if (btn) {
+            btn.innerHTML = '🔊 Speaking...';
+            btn.style.filter = 'brightness(1.25)';
+        }
+
+        utterance.onstart = () => {
+            if (btn) {
+                btn.innerHTML = '🔊 Speaking...';
+                btn.style.filter = 'brightness(1.25)';
+            }
+        };
+
+        utterance.onend = utterance.onerror = () => {
+            if (btn) {
+                btn.innerHTML = '📢 Speak Sentence';
+                btn.style.filter = 'none';
+            }
+        };
+
+        window.speechSynthesis.speak(utterance);
+    }, 35);
+};
 
 function insertQuickPhrase(phrase) {
     if (accumulatedText.length > 0 && !accumulatedText.endsWith(' ')) {
