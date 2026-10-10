@@ -6,8 +6,11 @@ import numpy as np
 import base64
 import json
 import pickle
-import pyttsx3
 import threading
+try:
+    import pyttsx3
+except Exception:
+    pyttsx3 = None
 import mediapipe as mp
 
 app = Flask(__name__)
@@ -55,6 +58,8 @@ def get_thread_hands():
 
 # TTS
 def speak_text(text):
+    if not pyttsx3:
+        return
     try:
         engine = pyttsx3.init()
         engine.say(text)
