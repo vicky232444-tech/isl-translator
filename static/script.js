@@ -1181,3 +1181,40 @@ async function loadTaughtSigns() {
 
 // Load taught signs on startup
 loadTaughtSigns();
+
+// ===== PERMANENT BACKUP & RESTORE FUNCTIONS =====
+function downloadTaughtBackup() {
+    window.location.href = '/export_brain';
+}
+
+function uploadTaughtBackup(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async function(e) {
+        try {
+            const data = JSON.parse(e.target.result);
+            const statusMsg = document.getElementById('teachStatusMsg');
+            if (statusMsg) {
+                statusMsg.textContent = '⏳ Restoring signs and retraining model...';
+                statusMsg.style.color = '#3b82f6';
+            }
+            const res = await fetch('/import_brain', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if (result.status === 'success') {
+                alert(`🎉 Successfully restored ${result.taught_signs.length} taught signs permanently!`);
+                loadTaughtSigns();
+                closeTeachModal();
+            } else {
+                alert('❌ Error restoring backup: ' + (result.error || result.msg));
+            }
+        } catch (err) {
+            alert('❌ Invalid backup JSON file: ' + err.message);
+        }
+    };
+    reader.readAsText(file);
+}

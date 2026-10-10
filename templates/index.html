@@ -323,7 +323,16 @@
             <button id="retrainBtn" onclick="retrainAI()" style="display:none; width:100%; padding:15px; background:var(--gradient-3); color:white; border:none; border-radius:12px; font-weight:bold; font-size:16px; cursor:pointer; margin-bottom:10px; transition:all 0.3s; box-shadow: 0 6px 0px #047857, 0 10px 15px rgba(16,185,129,0.4);">
                 🧠 Retrain AI Brain
             </button>
-            <button onclick="closeTeachModal()" style="background:none; border:none; color:#ef4444; font-weight:bold; cursor:pointer; padding:10px; font-size:14px;">✕ Cancel</button>
+            <button onclick="closeTeachModal()" style="background:none; border:none; color:#ef4444; font-weight:bold; cursor:pointer; padding:8px; font-size:14px;">✕ Cancel</button>
+
+            <!-- Permanent Backup & Restore across devices / cloud -->
+            <div style="margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" onclick="downloadTaughtBackup()" style="background:rgba(59,130,246,0.15); border:1px solid rgba(59,130,246,0.4); color:#93c5fd; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;">💾 Backup Learned Signs</button>
+                <label style="background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.4); color:#6ee7b7; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer; display:inline-block;">
+                    📥 Restore Signs
+                    <input type="file" id="restoreFileInput" accept=".json" onchange="uploadTaughtBackup(event)" style="display:none;">
+                </label>
+            </div>
         </div>
     </div>
 

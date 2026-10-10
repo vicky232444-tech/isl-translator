@@ -404,6 +404,63 @@ def get_taught_signs():
         'total_classes': len(landmark_labels)
     })
 
+@app.route('/export_brain', methods=['GET'])
+def export_brain():
+    """Allows 1-click download of all taught signs, dataset samples, and labels for permanent backup."""
+    import csv
+    try:
+        load_user_taught_signs()
+        taught_samples = []
+        if os.path.exists('landmarks_dataset.csv'):
+            with open('landmarks_dataset.csv', 'r') as f:
+                reader = csv.reader(f)
+                header = next(reader, None)
+                for row in reader:
+                    if row and len(row) > 0 and row[-1] in user_taught_signs:
+                        taught_samples.append(row)
+                        
+        backup_data = {
+            'taught_signs': sorted(list(user_taught_signs)),
+            'total_samples': len(taught_samples),
+            'samples': taught_samples
+        }
+        return jsonify(backup_data), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/import_brain', methods=['POST'])
+def import_brain():
+    """Restores previously backed up taught signs and dataset samples with instant retrain."""
+    import csv
+    data = request.json
+    if not data or 'taught_signs' not in data:
+        return jsonify({'error': 'Invalid backup payload'}), 400
+        
+    try:
+        new_signs = data.get('taught_signs', [])
+        new_samples = data.get('samples', [])
+        
+        load_user_taught_signs()
+        for s in new_signs:
+            user_taught_signs.add(s.lower().strip())
+        
+        try:
+            with open('user_taught_signs.json', 'w') as f:
+                json.dump({'taught_signs': sorted(list(user_taught_signs))}, f, indent=2)
+        except Exception:
+            pass
+            
+        if new_samples:
+            with open('landmarks_dataset.csv', 'a', newline='') as f:
+                writer = csv.writer(f)
+                for row in new_samples:
+                    writer.writerow(row)
+                    
+        # Trigger immediate retrain with updated data
+        return retrain()
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/reload_model', methods=['GET', 'POST'])
 def reload_model_route():
     try:
