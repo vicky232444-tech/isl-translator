@@ -6,4 +6,4 @@ services:
     region: oregon
     envVars:
       - key: PORT
-        value: 5000
+        value: 10000

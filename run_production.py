@@ -10,17 +10,43 @@ if __name__ == '__main__':
     print("=" * 60)
     print("  ISL Translator - Production WSGI Server (Waitress)")
     print("  Workers: 32 Concurrent Threads | Queue: 1024")
+    # Support Render Cloud (port 10000), local dev (port 5000), and custom $PORT
     import os
-    port = int(os.environ.get('PORT', 5000))
-    print(f"  Listening on: http://0.0.0.0:{port} (Local & Cloud)")
+    port_env = os.environ.get('PORT')
+    candidate_ports = []
+    if port_env:
+        try:
+            candidate_ports.append(int(port_env))
+        except ValueError:
+            pass
+            
+    for p in [10000, 5000]:
+        if p not in candidate_ports:
+            candidate_ports.append(p)
+            
+    listen_specs = ' '.join([f'*:{p}' for p in candidate_ports])
+    print(f"  Listening on: {listen_specs} (Render Cloud & Local)")
     print("=" * 60)
     sys.stdout.flush()
-    serve(
-        app,
-        host='0.0.0.0',
-        port=port,
-        threads=32,
-        backlog=1024,
-        channel_timeout=120,
-        connection_limit=500
-    )
+    
+    try:
+        serve(
+            app,
+            listen=listen_specs,
+            threads=32,
+            backlog=1024,
+            channel_timeout=120,
+            connection_limit=500
+        )
+    except Exception as e:
+        print(f"Notice: Multi-port bind notice ({e}). Falling back to single port...")
+        fallback_port = candidate_ports[0] if candidate_ports else 10000
+        serve(
+            app,
+            host='0.0.0.0',
+            port=fallback_port,
+            threads=32,
+            backlog=1024,
+            channel_timeout=120,
+            connection_limit=500
+        )
