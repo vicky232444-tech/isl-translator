@@ -50,18 +50,23 @@ except (AttributeError, Exception):
     except Exception as e:
         print(f"Warning: Failed to import mediapipe hands solutions: {e}")
         mp_hands = None
-_thread_local = threading.local()
+_mp_lock = threading.Lock()
+_shared_hands = None
 
-def get_thread_hands():
-    if not hasattr(_thread_local, 'hands'):
-        _thread_local.hands = mp_hands.Hands(
+def get_shared_hands():
+    global _shared_hands
+    if _shared_hands is None and mp_hands is not None:
+        _shared_hands = mp_hands.Hands(
             static_image_mode=False,
             max_num_hands=2,
             model_complexity=0,              # Ultra-fast real-time CPU architecture (~15ms)
             min_detection_confidence=0.40,   # Clean detection
             min_tracking_confidence=0.50     # Drops previous pose immediately when fingers move!
         )
-    return _thread_local.hands
+    return _shared_hands
+
+def get_thread_hands():
+    return get_shared_hands()
 
 # TTS
 def speak_text(text):
@@ -99,10 +104,13 @@ def normalize_two_hands(hand1, hand2=None):
     return normalized
 
 def detect_hands_adaptive(img_bgr):
-    """Detects hands with automatic adaptive lighting with zero lock contention across threads."""
+    """Detects hands with automatic adaptive lighting using thread-safe shared MediaPipe."""
+    hands_inst = get_shared_hands()
+    if hands_inst is None:
+        return None
     img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-    hands_inst = get_thread_hands()
-    result = hands_inst.process(img_rgb)
+    with _mp_lock:
+        result = hands_inst.process(img_rgb)
     if result.multi_hand_landmarks:
         return result
     
@@ -115,12 +123,17 @@ def detect_hands_adaptive(img_bgr):
             cl = clahe.apply(l)
             enhanced_bgr = cv2.cvtColor(cv2.merge((cl, a, b)), cv2.COLOR_LAB2BGR)
             enhanced_rgb = cv2.cvtColor(enhanced_bgr, cv2.COLOR_BGR2RGB)
-            result = hands_inst.process(enhanced_rgb)
+            with _mp_lock:
+                result = hands_inst.process(enhanced_rgb)
             return result
         except Exception:
             return result
             
     return result
+
+@app.route('/health')
+def health():
+    return jsonify({'status': 'ok'}), 200
 
 @app.route('/')
 def index():
@@ -132,7 +145,7 @@ def predict():
         return jsonify({'error': 'Model not loaded', 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
     
     data = request.json
-    if 'image' not in data:
+    if not data or 'image' not in data:
         return jsonify({'error': 'No image', 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
     
     try:
@@ -147,7 +160,7 @@ def predict():
         
         result = detect_hands_adaptive(img)
         
-        if not result.multi_hand_landmarks:
+        if result is None or not result.multi_hand_landmarks:
             return jsonify({
                 'letter': '?',
                 'confidence': 0,
@@ -251,10 +264,8 @@ def capture():
         img_bytes = base64.b64decode(img_data)
         nparr = np.frombuffer(img_bytes, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-        img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         result = detect_hands_adaptive(img)
-            
-        if not result.multi_hand_landmarks:
+        if result is None or not result.multi_hand_landmarks:
             return jsonify({'status': 'no_hand'})
             
         detected_hands = result.multi_hand_landmarks

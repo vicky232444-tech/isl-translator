@@ -9,7 +9,8 @@ import sys
 if __name__ == '__main__':
     print("=" * 60)
     print("  ISL Translator - Production WSGI Server (Waitress)")
-    print("  Workers: 32 Concurrent Threads | Queue: 1024")
+    threads = int(os.environ.get('WEB_THREADS', 4))
+    print(f"  Workers: {threads} Concurrent Threads | Queue: 1024")
     # Support Render Cloud (port 10000), local dev (port 5000), and custom $PORT
     import os
     port_env = os.environ.get('PORT')
@@ -33,10 +34,10 @@ if __name__ == '__main__':
         serve(
             app,
             listen=listen_specs,
-            threads=32,
+            threads=threads,
             backlog=1024,
             channel_timeout=120,
-            connection_limit=500
+            connection_limit=250
         )
     except Exception as e:
         print(f"Notice: Multi-port bind notice ({e}). Falling back to single port...")
@@ -45,8 +46,8 @@ if __name__ == '__main__':
             app,
             host='0.0.0.0',
             port=fallback_port,
-            threads=32,
+            threads=threads,
             backlog=1024,
             channel_timeout=120,
-            connection_limit=500
+            connection_limit=250
         )
