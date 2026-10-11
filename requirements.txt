@@ -1,7 +1,9 @@
 Flask>=3.0.0
 flask-cors>=5.0.0
 opencv-python-headless>=4.8.0
-mediapipe>=0.10.14
+mediapipe==0.10.14; sys_platform == 'linux'
+mediapipe>=0.10.14; sys_platform == 'win32'
+mediapipe>=0.10.14; sys_platform == 'darwin'
 numpy>=1.26.0,<3.0.0
 pandas>=2.0.0
 scikit-learn>=1.5.0
