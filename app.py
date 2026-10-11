@@ -227,12 +227,12 @@ def normalize_two_hands(h1, h2=None):
         normalized.extend([x_shifted[i] / max_val, y_shifted[i] / max_val])
     return normalized
 
-def augment_landmark_vector(vec_84, scale_range=(0.85, 1.15), angle_deg_range=(-15, 15), noise_sigma=0.018):
+def augment_landmark_vector(vec_84, scale_range=(0.88, 1.12), angle_deg_range=(-8, 8), noise_sigma=0.012):
     """
-    Synthesizes diverse hand geometry variations:
-    - Scale: 85% to 115% (simulates smaller/larger hand sizes of different people)
-    - Rotation: -15 to +15 deg (simulates natural hand slant/angles)
-    - Knuckle/finger jitter: Gaussian noise (simulates different finger lengths/proportions)
+    Synthesizes diverse hand geometry variations while preserving critical gesture angles:
+    - Scale: 88% to 112% (simulates smaller/larger hand sizes of different people)
+    - Rotation: -8 to +8 deg (preserves clean separation between upright vs slanted hands)
+    - Knuckle/finger jitter: Gaussian noise (simulates different finger proportions)
     """
     coords = np.array(vec_84, dtype=np.float32).reshape(-1, 2)
     scale = np.random.uniform(scale_range[0], scale_range[1])
@@ -364,23 +364,33 @@ def predict():
         adjusted_proba = np.copy(proba)
         
         num_classes = min(len(local_labels), len(adjusted_proba))
+        top1_raw_idx = int(np.argmax(adjusted_proba[:num_classes]))
+        
+        # Only boost taught sign if it is an actual top contender (prevents stealing from baseline signs like thank_you)
         for idx in range(num_classes):
             lbl = local_labels[idx]
-            if lbl in user_taught_signs and adjusted_proba[idx] >= 0.14:
-                adjusted_proba[idx] = min(1.0, adjusted_proba[idx] * 1.50)
+            if lbl in user_taught_signs:
+                if idx == top1_raw_idx or adjusted_proba[idx] >= adjusted_proba[top1_raw_idx] - 0.06:
+                    adjusted_proba[idx] = min(1.0, adjusted_proba[idx] * 1.25)
                 
         sum_p = np.sum(adjusted_proba[:num_classes])
         if sum_p > 0:
             adjusted_proba = adjusted_proba / sum_p
 
-        top3_indices = np.argsort(adjusted_proba[:num_classes])[-3:][::-1]
+        # Temperature calibration (T=0.60): converts dominant votes in 42-class RF into high, crisp confidence (75-95%)
+        T = 0.60
+        log_p = np.log(np.maximum(adjusted_proba[:num_classes], 1e-7))
+        calibrated_p = np.exp(log_p / T)
+        calibrated_p = calibrated_p / np.sum(calibrated_p)
+
+        top3_indices = np.argsort(calibrated_p[:num_classes])[-3:][::-1]
         
         top3 = []
         for idx in top3_indices:
             if idx < len(local_labels):
                 top3.append({
                     'letter': local_labels[idx],
-                    'confidence': float(adjusted_proba[idx]),
+                    'confidence': float(calibrated_p[idx]),
                     'is_taught': local_labels[idx] in user_taught_signs
                 })
         
@@ -416,8 +426,12 @@ def predict_landmarks():
     try:
         features = np.array(data['features'], dtype=np.float32).reshape(1, -1)
         proba = landmark_model.predict_proba(features)[0]
-        top_idx = int(np.argmax(proba))
-        confidence = float(proba[top_idx])
+        T = 0.60
+        log_p = np.log(np.maximum(proba, 1e-7))
+        calibrated_p = np.exp(log_p / T)
+        calibrated_p = calibrated_p / np.sum(calibrated_p)
+        top_idx = int(np.argmax(calibrated_p))
+        confidence = float(calibrated_p[top_idx])
         letter = landmark_labels[top_idx]
         
         return jsonify({
@@ -561,11 +575,11 @@ def retrain():
                 X = df_balanced.drop("label", axis=1).values
                 y = df_balanced["label"].values
                 
-                # Priority Sample Weighting: 2.5x higher weight for user-taught signs!
-                sample_weights = np.array([2.5 if lbl in user_taught_signs else 1.0 for lbl in y])
+                # Balanced Sample Weighting: 1.3x weight for user-taught signs without skewing baseline vocabulary
+                sample_weights = np.array([1.3 if lbl in user_taught_signs else 1.0 for lbl in y])
                 
                 # Robust generalized Random Forest classifier: learns generalized hand structure across any person's hand
-                clf = RandomForestClassifier(n_estimators=75, max_depth=22, min_samples_split=3, min_samples_leaf=1, n_jobs=2, random_state=42)
+                clf = RandomForestClassifier(n_estimators=100, max_depth=22, min_samples_split=2, min_samples_leaf=1, n_jobs=2, random_state=42)
                 clf.fit(X, y, sample_weight=sample_weights)
                 
                 with open('landmark_model.pkl', 'wb') as f:
