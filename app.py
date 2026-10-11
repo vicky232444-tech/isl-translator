@@ -103,14 +103,24 @@ class UniversalHandDetector:
     def __init__(self):
         self.mode = None
         self.detector = None
+        self.init_error = None
         self._lock = threading.Lock()
         self._init_detector()
 
     def _init_detector(self):
         # 1. Try legacy mp.solutions.hands (Python 3.10, 3.11, MediaPipe <= 0.10.28)
         try:
-            if hasattr(mp, 'solutions') and hasattr(mp.solutions, 'hands'):
-                self.detector = mp.solutions.hands.Hands(
+            mp_hands = None
+            try:
+                from mediapipe.python.solutions import hands as mp_hands
+            except Exception:
+                try:
+                    import mediapipe.solutions.hands as mp_hands
+                except Exception:
+                    mp_hands = getattr(getattr(mp, 'solutions', None), 'hands', None)
+
+            if mp_hands is not None:
+                self.detector = mp_hands.Hands(
                     static_image_mode=True,
                     max_num_hands=2,
                     model_complexity=1,
@@ -120,6 +130,7 @@ class UniversalHandDetector:
                 print("[MediaPipe] Initialized with Legacy Solutions API.")
                 return
         except Exception as e:
+            self.init_error = f"Legacy: {e}"
             print(f"Notice testing legacy MediaPipe: {e}")
 
         # 2. Try modern Tasks API (Python 3.12, 3.13, 3.14 / MediaPipe >= 0.10.30)
@@ -147,6 +158,7 @@ class UniversalHandDetector:
             print("[MediaPipe] Initialized with modern Tasks API (Python 3.12+/3.14 compatible).")
             return
         except Exception as e:
+            self.init_error = f"{self.init_error} | Tasks: {e}" if self.init_error else f"Tasks: {e}"
             print(f"Error initializing MediaPipe Tasks API: {e}")
 
         print("[MediaPipe Warning] Could not initialize detector.")
@@ -258,6 +270,7 @@ def health():
         'model_classes': len(landmark_labels) if landmark_labels else 0,
         'detector_ready': _hand_detector.detector is not None,
         'detector_mode': _hand_detector.mode,
+        'detector_error': _hand_detector.init_error,
         'total_predictions': _prediction_count
     }), 200
 
