@@ -1379,25 +1379,35 @@ async function startCapture(letter) {
     let statusMsg = document.getElementById('teachStatusMsg');
     let btn = document.getElementById('recordDataBtn');
     
-    const TARGET_FRAMES = 25; // 25 clean frames are captured rapidly
+    const TARGET_FRAMES = 12; // 12 clean frames (12 x 4 = 48 samples) for rapid 2-second capture
+    const startTime = Date.now();
+    const MAX_DURATION_MS = 6000; // 6-second safety timeout: never gets stuck!
     let noHandStreak = 0;
     
     while (isCapturing && recordCount < TARGET_FRAMES) {
-        if (!video.videoWidth) {
+        // Safety timeout check
+        if (Date.now() - startTime > MAX_DURATION_MS) {
+            break;
+        }
+
+        if (!video || !video.videoWidth) {
             await new Promise(r => setTimeout(r, 100));
             continue;
         }
         
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        // Fast, lightweight 480px frame for instant processing (<15ms)
+        const targetW = 480;
+        const targetH = Math.round(video.videoHeight * (targetW / video.videoWidth));
+        canvas.width = targetW;
+        canvas.height = targetH;
         const ctx = canvas.getContext('2d');
         if (currentFacingMode === 'user') {
-            ctx.translate(canvas.width, 0);
+            ctx.translate(targetW, 0);
             ctx.scale(-1, 1);
         }
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, targetW, targetH);
         
-        const imageData = canvas.toDataURL('image/jpeg', 0.8);
+        const imageData = canvas.toDataURL('image/jpeg', 0.68);
         
         try {
             const res = await fetch('/capture', {
@@ -1416,11 +1426,11 @@ async function startCapture(letter) {
                 progressBar.style.width = pct + '%';
                 statusMsg.textContent = `🟢 Captured ${recordCount}/${TARGET_FRAMES} frames (${pct}%)`;
                 statusMsg.style.color = '#10b981';
-                btn.textContent = `🔴 RECORDING... ${pct}%`;
+                btn.textContent = `🔴 RECORDING... ${recordCount}/${TARGET_FRAMES}`;
             } else {
                 noHandStreak++;
-                if (noHandStreak > 5) {
-                    statusMsg.textContent = `⚠️ Hand not detected — bring hand into the preview! (${recordCount}/${TARGET_FRAMES})`;
+                if (noHandStreak >= 3) {
+                    statusMsg.textContent = `⚠️ Hand not detected — keep your hand inside the frame! (${recordCount}/${TARGET_FRAMES})`;
                     statusMsg.style.color = '#f59e0b';
                 }
             }
@@ -1428,12 +1438,24 @@ async function startCapture(letter) {
             console.error("Capture frame error:", err);
         }
         
-        // Small delay between frames for stable recording
-        await new Promise(r => setTimeout(r, 70));
+        // Fast yield between frames
+        await new Promise(r => setTimeout(r, 60));
     }
     
-    if (isCapturing && recordCount >= TARGET_FRAMES) {
-        finishCapture();
+    if (isCapturing) {
+        if (recordCount >= 5) {
+            // Sufficient samples captured: finish and retrain AI
+            finishCapture();
+        } else {
+            // Hand was not detected clearly
+            isCapturing = false;
+            document.getElementById('teachRecordBadge').style.display = 'none';
+            btn.disabled = false;
+            btn.textContent = "⏺️ Try Recording Again";
+            btn.style.background = "var(--gradient-2)";
+            statusMsg.textContent = "⚠️ Hand not detected clearly! Please show your hand in good lighting and try again.";
+            statusMsg.style.color = "#ef4444";
+        }
     }
 }
 
