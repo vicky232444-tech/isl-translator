@@ -227,6 +227,40 @@ def normalize_two_hands(h1, h2=None):
         normalized.extend([x_shifted[i] / max_val, y_shifted[i] / max_val])
     return normalized
 
+def augment_landmark_vector(vec_84, scale_range=(0.85, 1.15), angle_deg_range=(-15, 15), noise_sigma=0.018):
+    """
+    Synthesizes diverse hand geometry variations:
+    - Scale: 85% to 115% (simulates smaller/larger hand sizes of different people)
+    - Rotation: -15 to +15 deg (simulates natural hand slant/angles)
+    - Knuckle/finger jitter: Gaussian noise (simulates different finger lengths/proportions)
+    """
+    coords = np.array(vec_84, dtype=np.float32).reshape(-1, 2)
+    scale = np.random.uniform(scale_range[0], scale_range[1])
+    deg = np.random.uniform(angle_deg_range[0], angle_deg_range[1])
+    rad = np.radians(deg)
+    cos_a, sin_a = np.cos(rad), np.sin(rad)
+    rot_matrix = np.array([[cos_a, -sin_a], [sin_a, cos_a]])
+    
+    # Hand 1
+    h1 = coords[:21]
+    h1_aug = (h1 @ rot_matrix.T) * scale
+    noise = np.random.normal(0, noise_sigma, h1_aug[1:].shape)
+    h1_aug[1:] += noise
+    
+    # Hand 2 (if present)
+    h2 = coords[21:]
+    if np.any(np.abs(h2) > 0.001):
+        h2_aug = (h2 @ rot_matrix.T) * scale
+        h2_aug[1:] += np.random.normal(0, noise_sigma, h2_aug[1:].shape)
+    else:
+        h2_aug = h2.copy()
+        
+    aug_coords = np.vstack([h1_aug, h2_aug])
+    max_val = np.max(np.abs(aug_coords))
+    if max_val > 0:
+        aug_coords = aug_coords / max_val
+    return aug_coords.flatten().tolist()
+
 def detect_hands_adaptive(img_bgr):
     """Detects hands with multi-stage adaptive lighting & contrast normalization (handles dark, backlit, and varied skin tones)."""
     if img_bgr is None:
@@ -332,8 +366,8 @@ def predict():
         num_classes = min(len(local_labels), len(adjusted_proba))
         for idx in range(num_classes):
             lbl = local_labels[idx]
-            if lbl in user_taught_signs and adjusted_proba[idx] >= 0.18:
-                adjusted_proba[idx] = min(1.0, adjusted_proba[idx] * 1.40)
+            if lbl in user_taught_signs and adjusted_proba[idx] >= 0.14:
+                adjusted_proba[idx] = min(1.0, adjusted_proba[idx] * 1.50)
                 
         sum_p = np.sum(adjusted_proba[:num_classes])
         if sum_p > 0:
@@ -449,7 +483,12 @@ def capture():
         h2 = detected_hands[1] if len(detected_hands) > 1 else None
         
         features = normalize_two_hands(h1, h2)
-        features.append(label)
+        
+        # Multi-person generalization: augment each frame with 3 diverse variations
+        # (different hand scale sizes, hand slants, and knuckle morphology)
+        augmented_variants = [features]
+        for _ in range(3):
+            augmented_variants.append(augment_landmark_vector(features))
         
         # Save custom taught sign to user_taught_signs.json so it's prioritized across devices
         save_user_taught_sign(label)
@@ -458,9 +497,10 @@ def capture():
         with _file_lock:
             with open('landmarks_dataset.csv', 'a', newline='') as f:
                 writer = csv.writer(f)
-                # Add 4 rows per captured frame to rapidly build robust sample pool
-                for _ in range(4):
-                    writer.writerow(features)
+                for var_vec in augmented_variants:
+                    row = list(var_vec)
+                    row.append(label)
+                    writer.writerow(row)
             
         return jsonify({'status': 'success', 'label': label})
     except Exception as e:
@@ -486,19 +526,31 @@ def retrain():
                 if df.empty or 'label' not in df.columns:
                     return jsonify({'status': 'error', 'msg': 'Dataset is empty'})
                 
-                # Balance dataset: For user-taught signs, oversample to at least 250 rows for full equality with baseline classes
+                # Balance dataset: For user-taught signs, generate multi-person geometric variations
+                # (hand sizes 85-115%, natural slants, finger proportions) so ANY user's hand is recognized!
+                target_size = 280
                 balanced_dfs = []
                 for label, group in df.groupby('label'):
                     if label in user_taught_signs:
-                        if len(group) < 250:
-                            repeat_times = int(np.ceil(250 / len(group)))
-                            oversampled = pd.concat([group] * repeat_times, ignore_index=True).iloc[:250]
-                            balanced_dfs.append(oversampled)
+                        if len(group) < target_size:
+                            feature_cols = [c for c in group.columns if c != 'label']
+                            X_orig = group[feature_cols].values
+                            augmented_rows = []
+                            needed = target_size - len(group)
+                            for i in range(needed):
+                                base_vec = X_orig[i % len(X_orig)]
+                                aug_vec = augment_landmark_vector(base_vec)
+                                augmented_rows.append(aug_vec)
+                            
+                            df_aug = pd.DataFrame(augmented_rows, columns=feature_cols)
+                            df_aug['label'] = label
+                            balanced_group = pd.concat([group, df_aug], ignore_index=True)
+                            balanced_dfs.append(balanced_group)
                         else:
-                            balanced_dfs.append(group.tail(250))
+                            balanced_dfs.append(group.tail(target_size))
                     else:
-                        if len(group) > 250:
-                            balanced_dfs.append(group.tail(250))
+                        if len(group) > target_size:
+                            balanced_dfs.append(group.tail(target_size))
                         else:
                             balanced_dfs.append(group)
                 df_balanced = pd.concat(balanced_dfs, ignore_index=True)
@@ -509,11 +561,11 @@ def retrain():
                 X = df_balanced.drop("label", axis=1).values
                 y = df_balanced["label"].values
                 
-                # Priority Sample Weighting: 3.0x higher weight for user-taught signs!
-                sample_weights = np.array([3.0 if lbl in user_taught_signs else 1.0 for lbl in y])
+                # Priority Sample Weighting: 2.5x higher weight for user-taught signs!
+                sample_weights = np.array([2.5 if lbl in user_taught_signs else 1.0 for lbl in y])
                 
-                # Fast, robust 2-core classifier: avoids Render 512MB RAM OOM crashes & prevents high CPU load
-                clf = RandomForestClassifier(n_estimators=50, max_depth=20, n_jobs=2, random_state=42)
+                # Robust generalized Random Forest classifier: learns generalized hand structure across any person's hand
+                clf = RandomForestClassifier(n_estimators=75, max_depth=22, min_samples_split=3, min_samples_leaf=1, n_jobs=2, random_state=42)
                 clf.fit(X, y, sample_weight=sample_weights)
                 
                 with open('landmark_model.pkl', 'wb') as f:

@@ -535,14 +535,18 @@ function renderTeachPreview() {
     if (!isTeaching) return;
     const tCanvas = document.getElementById('teachCanvasPreview');
     if (tCanvas && video && video.videoWidth) {
-        tCanvas.width = video.videoWidth;
-        tCanvas.height = video.videoHeight;
+        if (tCanvas.width !== video.videoWidth || tCanvas.height !== video.videoHeight) {
+            tCanvas.width = video.videoWidth;
+            tCanvas.height = video.videoHeight;
+        }
         const ctx = tCanvas.getContext('2d');
+        ctx.save();
         if (currentFacingMode === 'user') {
             ctx.translate(tCanvas.width, 0);
             ctx.scale(-1, 1);
         }
         ctx.drawImage(video, 0, 0, tCanvas.width, tCanvas.height);
+        ctx.restore();
     }
     teachAnimFrame = requestAnimationFrame(renderTeachPreview);
 }
@@ -564,7 +568,10 @@ function closeTeachModal() {
     isTeaching = false;
     isCapturing = false;
     document.getElementById('teachModal').style.display = 'none';
-    if (teachAnimFrame) cancelAnimationFrame(teachAnimFrame);
+    if (teachAnimFrame) {
+        cancelAnimationFrame(teachAnimFrame);
+        teachAnimFrame = null;
+    }
     // Reset UI
     let btn = document.getElementById('recordDataBtn');
     btn.disabled = false;
@@ -575,6 +582,9 @@ function closeTeachModal() {
     document.getElementById('teachProgressBar').style.width = '0%';
     document.getElementById('teachLetterInput').value = '';
     document.getElementById('teachStatusMsg').textContent = '';
+    if (predicting && !isPredictionLoopRunning) {
+        runHighFpsPredictionLoop();
+    }
 }
 
 // ===== 60 FPS REAL-TIME PERFORMANCE TRACKING =====
@@ -1379,9 +1389,9 @@ async function startCapture(letter) {
     let statusMsg = document.getElementById('teachStatusMsg');
     let btn = document.getElementById('recordDataBtn');
     
-    const TARGET_FRAMES = 12; // 12 clean frames (12 x 4 = 48 samples) for rapid 2-second capture
+    const TARGET_FRAMES = 30; // 30 high-accuracy frames (30 x 4 = 120 samples) for universal multi-person training
     const startTime = Date.now();
-    const MAX_DURATION_MS = 6000; // 6-second safety timeout: never gets stuck!
+    const MAX_DURATION_MS = 12000; // 12-second safety timeout
     let noHandStreak = 0;
     
     while (isCapturing && recordCount < TARGET_FRAMES) {
@@ -1401,11 +1411,13 @@ async function startCapture(letter) {
         canvas.width = targetW;
         canvas.height = targetH;
         const ctx = canvas.getContext('2d');
+        ctx.save();
         if (currentFacingMode === 'user') {
             ctx.translate(targetW, 0);
             ctx.scale(-1, 1);
         }
         ctx.drawImage(video, 0, 0, targetW, targetH);
+        ctx.restore();
         
         const imageData = canvas.toDataURL('image/jpeg', 0.68);
         
@@ -1424,7 +1436,7 @@ async function startCapture(letter) {
                 noHandStreak = 0;
                 let pct = Math.round((recordCount / TARGET_FRAMES) * 100);
                 progressBar.style.width = pct + '%';
-                statusMsg.textContent = `🟢 Captured ${recordCount}/${TARGET_FRAMES} frames (${pct}%)`;
+                statusMsg.textContent = `🟢 Captured ${recordCount}/${TARGET_FRAMES} frames (${pct}%) — keep holding!`;
                 statusMsg.style.color = '#10b981';
                 btn.textContent = `🔴 RECORDING... ${recordCount}/${TARGET_FRAMES}`;
             } else {
@@ -1438,12 +1450,12 @@ async function startCapture(letter) {
             console.error("Capture frame error:", err);
         }
         
-        // Fast yield between frames
-        await new Promise(r => setTimeout(r, 60));
+        // Fast yield between frames: ~50ms
+        await new Promise(r => setTimeout(r, 50));
     }
     
     if (isCapturing) {
-        if (recordCount >= 5) {
+        if (recordCount >= 18) {
             // Sufficient samples captured: finish and retrain AI
             finishCapture();
         } else {
@@ -1465,7 +1477,7 @@ function finishCapture() {
     let statusMsg = document.getElementById('teachStatusMsg');
     let progressBar = document.getElementById('teachProgressBar');
     
-    btn.textContent = "✅ Captured!";
+    btn.textContent = "✅ 30 Frames Captured!";
     btn.style.background = "var(--accent-green)";
     progressBar.style.width = '100%';
     document.getElementById('teachRecordBadge').style.display = 'none';
