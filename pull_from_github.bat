@@ -4,7 +4,7 @@ echo ========================================================
 echo   Downloading latest changes from GitHub...
 echo ========================================================
 echo.
-cd /d C:\nexoraproject
+cd /d "%~dp0"
 git pull
 echo.
 if %errorlevel% equ 0 (
