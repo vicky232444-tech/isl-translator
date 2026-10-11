@@ -170,14 +170,21 @@ def normalize_two_hands(hand1, hand2=None):
 def detect_hands_adaptive(img_bgr):
     """Detects hands with multi-stage adaptive lighting & contrast normalization (handles dark, backlit, and varied skin tones)."""
     hands_inst = get_shared_hands()
-    if hands_inst is None or img_bgr is None:
+    if hands_inst is None:
+        print("[MediaPipe Notice]: Hands detector instance is None!")
+        return None
+    if img_bgr is None:
         return None
         
-    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-    with _mp_lock:
-        result = hands_inst.process(img_rgb)
-    if result and result.multi_hand_landmarks:
-        return result
+    try:
+        img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+        with _mp_lock:
+            result = hands_inst.process(img_rgb)
+        if result and result.multi_hand_landmarks:
+            return result
+    except Exception as e:
+        print(f"[MediaPipe process error]: {e}")
+        return None
     
     # --- TIER 2: Adaptive CLAHE Contrast Enhancement in LAB Space ---
     # Decouples luminance from color so both fair, wheatish & dark skin tones pop out against any background
@@ -209,9 +216,17 @@ def detect_hands_adaptive(img_bgr):
         
     return result
 
+_prediction_count = 0
+
 @app.route('/health')
 def health():
-    return jsonify({'status': 'ok'}), 200
+    return jsonify({
+        'status': 'ok',
+        'model_loaded': landmark_model is not None,
+        'model_classes': len(landmark_labels) if landmark_labels else 0,
+        'mediapipe_ready': mp_hands is not None,
+        'total_predictions': _prediction_count
+    }), 200
 
 @app.route('/')
 def index():
@@ -219,11 +234,14 @@ def index():
 
 @app.route('/predict', methods=['POST'])
 def predict():
+    global _prediction_count
+    _prediction_count += 1
     with _model_lock:
         local_model = landmark_model
         local_labels = list(landmark_labels) if landmark_labels else []
         
     if local_model is None or not local_labels:
+        print("[Predict] Warning: Model is not loaded!")
         return jsonify({'error': 'Model not loaded', 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
     
     data = request.json
