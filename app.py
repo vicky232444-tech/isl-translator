@@ -22,6 +22,7 @@ landmark_labels = []
 user_taught_signs = set()
 _file_lock = threading.Lock()
 _model_lock = threading.Lock()
+_retrain_lock = threading.Lock()
 
 def load_user_taught_signs():
     global user_taught_signs
@@ -49,15 +50,19 @@ def save_user_taught_sign(label):
 def auto_sync_to_github():
     """Silently commits and pushes dataset & model updates to GitHub in background so Render and all devices are permanently up to date."""
     try:
-        import subprocess
+        if os.environ.get('RENDER') or os.environ.get('IS_RENDER'):
+            return
         base_dir = os.path.dirname(os.path.abspath(__file__))
+        if not os.path.exists(os.path.join(base_dir, '.git')):
+            return
+        import subprocess
         check = subprocess.run(['git', 'status', '--porcelain'], cwd=base_dir, capture_output=True, text=True, timeout=5)
         if check.returncode == 0:
             files_to_sync = ['landmarks_dataset.csv', 'landmark_model.pkl', 'landmark_labels.json', 'user_taught_signs.json', 'feedbacks.json']
-            subprocess.run(['git', 'add'] + files_to_sync, cwd=base_dir, capture_output=True, timeout=10)
-            commit = subprocess.run(['git', 'commit', '-m', 'Auto-save permanent taught signs to GitHub repository'], cwd=base_dir, capture_output=True, text=True, timeout=10)
+            subprocess.run(['git', 'add'] + files_to_sync, cwd=base_dir, capture_output=True, timeout=15)
+            commit = subprocess.run(['git', 'commit', '-m', 'Auto-save permanent taught signs to GitHub repository'], cwd=base_dir, capture_output=True, text=True, timeout=15)
             if commit.returncode == 0 or 'nothing to commit' not in commit.stdout.lower():
-                push = subprocess.run(['git', 'push', 'origin', 'main'], cwd=base_dir, capture_output=True, text=True, timeout=40)
+                push = subprocess.run(['git', 'push', 'origin', 'main'], cwd=base_dir, capture_output=True, text=True, timeout=60)
                 if push.returncode == 0:
                     print("[PERMANENT CLOUD SYNC] Successfully pushed taught signs to GitHub & Render!")
                 else:
@@ -505,7 +510,8 @@ def capture():
             augmented_variants.append(augment_landmark_vector(features))
         
         # Save custom taught sign to user_taught_signs.json so it's prioritized across devices
-        save_user_taught_sign(label)
+        if label not in user_taught_signs:
+            save_user_taught_sign(label)
         
         import csv
         with _file_lock:
@@ -529,85 +535,89 @@ def retrain():
     import json
     import time
     
-    for attempt in range(3):
-        try:
-            with _file_lock:
-                load_user_taught_signs()
-                if not os.path.exists("landmarks_dataset.csv"):
-                    return jsonify({'status': 'error', 'msg': 'Dataset not found'})
-                    
-                df = pd.read_csv("landmarks_dataset.csv")
-                if df.empty or 'label' not in df.columns:
-                    return jsonify({'status': 'error', 'msg': 'Dataset is empty'})
+    # Non-blocking concurrency control: prevents multiple simultaneous trainings that could crash 512MB RAM
+    if not _retrain_lock.acquire(blocking=False):
+        return jsonify({'status': 'busy', 'msg': 'Model update already in progress'}), 200
+
+    try:
+        load_user_taught_signs()
+        with _file_lock:
+            if not os.path.exists("landmarks_dataset.csv"):
+                return jsonify({'status': 'error', 'msg': 'Dataset not found'})
                 
-                # Balance dataset: For user-taught signs, generate multi-person geometric variations
-                # (hand sizes 85-115%, natural slants, finger proportions) so ANY user's hand is recognized!
-                target_size = 280
-                balanced_dfs = []
-                for label, group in df.groupby('label'):
-                    if label in user_taught_signs:
-                        if len(group) < target_size:
-                            feature_cols = [c for c in group.columns if c != 'label']
-                            X_orig = group[feature_cols].values
-                            augmented_rows = []
-                            needed = target_size - len(group)
-                            for i in range(needed):
-                                base_vec = X_orig[i % len(X_orig)]
-                                aug_vec = augment_landmark_vector(base_vec)
-                                augmented_rows.append(aug_vec)
-                            
-                            df_aug = pd.DataFrame(augmented_rows, columns=feature_cols)
-                            df_aug['label'] = label
-                            balanced_group = pd.concat([group, df_aug], ignore_index=True)
-                            balanced_dfs.append(balanced_group)
-                        else:
-                            balanced_dfs.append(group.tail(target_size))
+            df = pd.read_csv("landmarks_dataset.csv")
+            if df.empty or 'label' not in df.columns:
+                return jsonify({'status': 'error', 'msg': 'Dataset is empty'})
+            
+            # Balance dataset: For user-taught signs, generate multi-person geometric variations
+            # (hand sizes 88-112%, natural slants, finger proportions) so ANY user's hand is recognized!
+            target_size = 220
+            balanced_dfs = []
+            for label, group in df.groupby('label'):
+                if label in user_taught_signs:
+                    if len(group) < target_size:
+                        feature_cols = [c for c in group.columns if c != 'label']
+                        X_orig = group[feature_cols].values
+                        augmented_rows = []
+                        needed = target_size - len(group)
+                        for i in range(needed):
+                            base_vec = X_orig[i % len(X_orig)]
+                            aug_vec = augment_landmark_vector(base_vec)
+                            augmented_rows.append(aug_vec)
+                        
+                        df_aug = pd.DataFrame(augmented_rows, columns=feature_cols)
+                        df_aug['label'] = label
+                        balanced_group = pd.concat([group, df_aug], ignore_index=True)
+                        balanced_dfs.append(balanced_group)
                     else:
-                        if len(group) > target_size:
-                            balanced_dfs.append(group.tail(target_size))
-                        else:
-                            balanced_dfs.append(group)
-                df_balanced = pd.concat(balanced_dfs, ignore_index=True)
-                
-                # Save clean balanced dataset back to disk
-                df_balanced.to_csv("landmarks_dataset.csv", index=False)
-                
-                X = df_balanced.drop("label", axis=1).values
-                y = df_balanced["label"].values
-                
-                # Balanced Sample Weighting: 1.3x weight for user-taught signs without skewing baseline vocabulary
-                sample_weights = np.array([1.3 if lbl in user_taught_signs else 1.0 for lbl in y])
-                
-                # Robust generalized Random Forest classifier: learns generalized hand structure across any person's hand
-                clf = RandomForestClassifier(n_estimators=100, max_depth=22, min_samples_split=2, min_samples_leaf=1, n_jobs=2, random_state=42)
-                clf.fit(X, y, sample_weight=sample_weights)
-                
-                with open('landmark_model.pkl', 'wb') as f:
-                    pickle.dump(clf, f)
-                    
-                labels = sorted(df_balanced['label'].unique())
-                mapping = {str(i): lbl for i, lbl in enumerate(labels)}
-                with open('landmark_labels.json', 'w') as f:
-                    json.dump({'labels': list(labels), 'mapping': mapping}, f)
-                    
-            # Update in-memory models safely outside file lock
-            load_models()
+                        balanced_dfs.append(group.tail(target_size))
+                else:
+                    if len(group) > target_size:
+                        balanced_dfs.append(group.tail(target_size))
+                    else:
+                        balanced_dfs.append(group)
+            df_balanced = pd.concat(balanced_dfs, ignore_index=True)
             
-            # Trigger background auto-sync to GitHub for permanent cloud deployment
+            # Save clean balanced dataset back to disk
+            df_balanced.to_csv("landmarks_dataset.csv", index=False)
+            
+        # Train Random Forest OUTSIDE _file_lock so predict and capture requests are never blocked
+        X = df_balanced.drop("label", axis=1).values
+        y = df_balanced["label"].values
+        
+        # Balanced Sample Weighting: 1.3x weight for user-taught signs without skewing baseline vocabulary
+        sample_weights = np.array([1.3 if lbl in user_taught_signs else 1.0 for lbl in y])
+        
+        # Ultra-fast, single-process, low-memory Random Forest (strictly n_jobs=1 to avoid Render 512MB RAM OOM crash)
+        clf = RandomForestClassifier(n_estimators=45, max_depth=18, min_samples_split=2, min_samples_leaf=1, n_jobs=1, random_state=42)
+        clf.fit(X, y, sample_weight=sample_weights)
+        
+        with open('landmark_model.pkl', 'wb') as f:
+            pickle.dump(clf, f)
+            
+        labels = sorted(df_balanced['label'].unique())
+        mapping = {str(i): lbl for i, lbl in enumerate(labels)}
+        with open('landmark_labels.json', 'w') as f:
+            json.dump({'labels': list(labels), 'mapping': mapping}, f)
+                
+        # Update in-memory models safely outside file lock
+        load_models()
+        
+        # Trigger background auto-sync to GitHub for permanent cloud deployment (local development only)
+        if not (os.environ.get('RENDER') or os.environ.get('IS_RENDER')):
             threading.Thread(target=auto_sync_to_github, daemon=True).start()
-            
-            return jsonify({
-                'status': 'success',
-                'samples': len(df_balanced),
-                'classes': len(labels),
-                'taught_signs': sorted(list(user_taught_signs))
-            })
-        except Exception as e:
-            if attempt < 2:
-                time.sleep(0.35)
-                continue
-            print(f"Retrain exception: {e}")
-            return jsonify({'status': 'error', 'msg': str(e)})
+        
+        return jsonify({
+            'status': 'success',
+            'samples': len(df_balanced),
+            'classes': len(labels),
+            'taught_signs': sorted(list(user_taught_signs))
+        })
+    except Exception as e:
+        print(f"Retrain exception: {e}")
+        return jsonify({'status': 'error', 'msg': str(e)})
+    finally:
+        _retrain_lock.release()
 
 @app.route('/taught_signs')
 def get_taught_signs():

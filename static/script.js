@@ -1427,6 +1427,10 @@ async function startCapture(letter) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ letter: letter, image: imageData })
             });
+            if (!res.ok) {
+                await new Promise(r => setTimeout(r, 100));
+                continue;
+            }
             const data = await res.json();
             
             if (!isCapturing) break;
@@ -1439,7 +1443,7 @@ async function startCapture(letter) {
                 statusMsg.textContent = `🟢 Captured ${recordCount}/${TARGET_FRAMES} frames (${pct}%) — keep holding!`;
                 statusMsg.style.color = '#10b981';
                 btn.textContent = `🔴 RECORDING... ${recordCount}/${TARGET_FRAMES}`;
-            } else {
+            } else if (data.status === 'no_hand') {
                 noHandStreak++;
                 if (noHandStreak >= 3) {
                     statusMsg.textContent = `⚠️ Hand not detected — keep your hand inside the frame! (${recordCount}/${TARGET_FRAMES})`;
@@ -1447,7 +1451,8 @@ async function startCapture(letter) {
                 }
             }
         } catch (err) {
-            console.error("Capture frame error:", err);
+            console.warn("Capture frame notice:", err);
+            await new Promise(r => setTimeout(r, 80));
         }
         
         // Fast yield between frames: ~50ms
@@ -1522,6 +1527,9 @@ function retrainAI() {
                 retrainBtn.style.background = "var(--accent-green)";
                 loadTaughtSigns();
                 setTimeout(() => closeTeachModal(), 1200);
+            } else if (data.status === 'busy') {
+                statusMsg.textContent = '⏳ Model update in progress, finalizing in a moment...';
+                setTimeout(() => doRetrainAttempt(retryCount), 1500);
             } else {
                 if (retryCount > 0) {
                     statusMsg.textContent = '⏳ Finalizing model update, please wait a moment...';
@@ -1575,22 +1583,28 @@ async function loadTaughtSigns() {
         // Find any taught signs saved in this browser that the server does not currently have
         const missingOnServer = cachedSigns.filter(s => !serverSigns.includes(s));
         
-        // Self-Healing Auto-Restore: If server restarted or re-spun and lost any taught signs, push them back!
+        // Self-Healing Auto-Restore: Only restore if missing signs exist and send ultra-lightweight payload
         if (!isAutoRestoringBrain && missingOnServer.length > 0 && cachedBrain && cachedBrain.samples && cachedBrain.samples.length > 0) {
             isAutoRestoringBrain = true;
             console.log(`[Auto-Restore] Restoring ${missingOnServer.length} missing signs (${missingOnServer.join(', ')}) to server...`);
             try {
-                const importRes = await fetch('/import_brain', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(cachedBrain)
-                });
-                const importData = await importRes.json();
-                if (importData.status === 'success') {
-                    console.log("[Auto-Restore] Server successfully restored missing signs!");
-                    isAutoRestoringBrain = false;
-                    loadTaughtSigns();
-                    return;
+                const missingSamples = cachedBrain.samples.filter(r => missingOnServer.includes(r[r.length - 1]));
+                if (missingSamples.length > 0) {
+                    const importRes = await fetch('/import_brain', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            taught_signs: missingOnServer,
+                            samples: missingSamples
+                        })
+                    });
+                    const importData = await importRes.json();
+                    if (importData.status === 'success') {
+                        console.log("[Auto-Restore] Server successfully restored missing signs!");
+                        isAutoRestoringBrain = false;
+                        loadTaughtSigns();
+                        return;
+                    }
                 }
             } catch (err) {
                 console.warn("[Auto-Restore] Notice during auto-restore to server:", err);
