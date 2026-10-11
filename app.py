@@ -59,7 +59,7 @@ def auto_sync_to_github():
             if commit.returncode == 0 or 'nothing to commit' not in commit.stdout.lower():
                 push = subprocess.run(['git', 'push', 'origin', 'main'], cwd=base_dir, capture_output=True, text=True, timeout=40)
                 if push.returncode == 0:
-                    print("✅ [PERMANENT CLOUD SYNC] Successfully pushed taught signs to GitHub & Render!")
+                    print("[PERMANENT CLOUD SYNC] Successfully pushed taught signs to GitHub & Render!")
                 else:
                     print(f"Notice during git push: {push.stderr}")
     except Exception as e:
@@ -98,17 +98,80 @@ try:
 except Exception as e:
     print(f"Error loading models: {e}")
 
-# MediaPipe hands setup - Thread-local pooling for 100+ concurrent users with 0 lock contention
-try:
-    mp_hands = mp.solutions.hands
-except (AttributeError, Exception):
-    try:
-        import mediapipe.python.solutions.hands as mp_hands
-    except Exception as e:
-        print(f"Warning: Failed to import mediapipe hands solutions: {e}")
-        mp_hands = None
-_mp_lock = threading.Lock()
-_shared_hands = None
+# MediaPipe universal hand detector - Supports legacy Solutions API (<0.10.30) & modern Tasks API (0.10.30+ / Python 3.12+/3.14)
+class UniversalHandDetector:
+    def __init__(self):
+        self.mode = None
+        self.detector = None
+        self._lock = threading.Lock()
+        self._init_detector()
+
+    def _init_detector(self):
+        # 1. Try legacy mp.solutions.hands (Python 3.10, 3.11, MediaPipe <= 0.10.28)
+        try:
+            if hasattr(mp, 'solutions') and hasattr(mp.solutions, 'hands'):
+                self.detector = mp.solutions.hands.Hands(
+                    static_image_mode=True,
+                    max_num_hands=2,
+                    model_complexity=1,
+                    min_detection_confidence=0.25
+                )
+                self.mode = 'legacy'
+                print("[MediaPipe] Initialized with Legacy Solutions API.")
+                return
+        except Exception as e:
+            print(f"Notice testing legacy MediaPipe: {e}")
+
+        # 2. Try modern Tasks API (Python 3.12, 3.13, 3.14 / MediaPipe >= 0.10.30)
+        try:
+            from mediapipe.tasks import python as mp_python
+            from mediapipe.tasks.python import vision as mp_vision
+            task_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hand_landmarker.task')
+            if not os.path.exists(task_path):
+                import urllib.request
+                print("Downloading hand_landmarker.task model...")
+                urllib.request.urlretrieve('https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', task_path)
+            
+            with open(task_path, 'rb') as f:
+                model_data = f.read()
+
+            base_options = mp_python.BaseOptions(model_asset_buffer=model_data)
+            options = mp_vision.HandLandmarkerOptions(
+                base_options=base_options,
+                num_hands=2,
+                min_hand_detection_confidence=0.25,
+                min_tracking_confidence=0.25
+            )
+            self.detector = mp_vision.HandLandmarker.create_from_options(options)
+            self.mode = 'tasks'
+            print("[MediaPipe] Initialized with modern Tasks API (Python 3.12+/3.14 compatible).")
+            return
+        except Exception as e:
+            print(f"Error initializing MediaPipe Tasks API: {e}")
+
+        print("[MediaPipe Warning] Could not initialize detector.")
+
+    def detect_hands(self, img_bgr):
+        if self.detector is None or img_bgr is None:
+            return []
+        
+        try:
+            img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+            with self._lock:
+                if self.mode == 'legacy':
+                    res = self.detector.process(img_rgb)
+                    if res and res.multi_hand_landmarks:
+                        return [[lm for lm in h.landmark] for h in res.multi_hand_landmarks]
+                elif self.mode == 'tasks':
+                    mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_rgb)
+                    res = self.detector.detect(mp_img)
+                    if res and res.hand_landmarks:
+                        return [[lm for lm in h] for h in res.hand_landmarks]
+        except Exception as e:
+            print(f"[Hand Detection Error]: {e}")
+        return []
+
+_hand_detector = UniversalHandDetector()
 _clahe_cache = None
 
 def get_clahe():
@@ -116,21 +179,6 @@ def get_clahe():
     if _clahe_cache is None:
         _clahe_cache = cv2.createCLAHE(clipLimit=3.5, tileGridSize=(8, 8))
     return _clahe_cache
-
-def get_shared_hands():
-    global _shared_hands
-    if _shared_hands is None and mp_hands is not None:
-        _shared_hands = mp_hands.Hands(
-            static_image_mode=False,
-            max_num_hands=2,
-            model_complexity=1,              # Full High-Precision Neural Model (100% accurate finger & joint landmarks)
-            min_detection_confidence=0.30,   # Sensitive hand acquisition (catches hands immediately in any posture)
-            min_tracking_confidence=0.35     # Stable continuous tracking across diverse hand movements
-        )
-    return _shared_hands
-
-def get_thread_hands():
-    return get_shared_hands()
 
 # TTS
 def speak_text(text):
@@ -143,15 +191,15 @@ def speak_text(text):
     except Exception as e:
         print(f"TTS error: {e}")
 
-def normalize_two_hands(hand1, hand2=None):
+def normalize_two_hands(h1, h2=None):
     all_points = []
-    for lm in hand1.landmark:
+    for lm in h1:
         all_points.append((lm.x, lm.y))
-    if hand2:
-        for lm in hand2.landmark:
+    if h2:
+        for lm in h2:
             all_points.append((lm.x, lm.y))
     else:
-        wrist = hand1.landmark[0]
+        wrist = h1[0]
         for _ in range(21):
             all_points.append((wrist.x, wrist.y))
             
@@ -169,52 +217,36 @@ def normalize_two_hands(hand1, hand2=None):
 
 def detect_hands_adaptive(img_bgr):
     """Detects hands with multi-stage adaptive lighting & contrast normalization (handles dark, backlit, and varied skin tones)."""
-    hands_inst = get_shared_hands()
-    if hands_inst is None:
-        print("[MediaPipe Notice]: Hands detector instance is None!")
-        return None
     if img_bgr is None:
-        return None
+        return []
         
-    try:
-        img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-        with _mp_lock:
-            result = hands_inst.process(img_rgb)
-        if result and result.multi_hand_landmarks:
-            return result
-    except Exception as e:
-        print(f"[MediaPipe process error]: {e}")
-        return None
+    hands = _hand_detector.detect_hands(img_bgr)
+    if hands:
+        return hands
     
     # --- TIER 2: Adaptive CLAHE Contrast Enhancement in LAB Space ---
-    # Decouples luminance from color so both fair, wheatish & dark skin tones pop out against any background
     try:
         lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
         l, a, b = cv2.split(lab)
         clahe = get_clahe()
         cl = clahe.apply(l)
         
-        # Adaptive gamma boost for dark scenes or glare attenuation for bright scenes
         mean_lum = np.mean(cl)
         if mean_lum < 65:
-            # Underexposed / dim room
             table = np.array([((i / 255.0) ** (1.0 / 1.35)) * 255 for i in np.arange(0, 256)]).astype("uint8")
             cl = cv2.LUT(cl, table)
         elif mean_lum > 185:
-            # Harsh sunlight / glare
             table = np.array([((i / 255.0) ** (1.0 / 0.75)) * 255 for i in np.arange(0, 256)]).astype("uint8")
             cl = cv2.LUT(cl, table)
             
         enhanced_bgr = cv2.cvtColor(cv2.merge((cl, a, b)), cv2.COLOR_LAB2BGR)
-        enhanced_rgb = cv2.cvtColor(enhanced_bgr, cv2.COLOR_BGR2RGB)
-        with _mp_lock:
-            result = hands_inst.process(enhanced_rgb)
-        if result and result.multi_hand_landmarks:
-            return result
+        hands = _hand_detector.detect_hands(enhanced_bgr)
+        if hands:
+            return hands
     except Exception:
         pass
         
-    return result
+    return []
 
 _prediction_count = 0
 
@@ -224,7 +256,8 @@ def health():
         'status': 'ok',
         'model_loaded': landmark_model is not None,
         'model_classes': len(landmark_labels) if landmark_labels else 0,
-        'mediapipe_ready': mp_hands is not None,
+        'detector_ready': _hand_detector.detector is not None,
+        'detector_mode': _hand_detector.mode,
         'total_predictions': _prediction_count
     }), 200
 
@@ -259,9 +292,9 @@ def predict():
         if img is None:
             return jsonify({'error': 'Bad image', 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
         
-        result = detect_hands_adaptive(img)
+        detected_hands = detect_hands_adaptive(img)
         
-        if result is None or not result.multi_hand_landmarks:
+        if not detected_hands:
             return jsonify({
                 'letter': '?',
                 'confidence': 0,
@@ -269,9 +302,8 @@ def predict():
                 'top3': []
             })
         
-        # Extract landmarks for 2 hands
-        detected_hands = result.multi_hand_landmarks
-        detected_hands = sorted(detected_hands, key=lambda h: h.landmark[0].x)
+        # Sort hands left to right by wrist x (lm[0].x)
+        detected_hands = sorted(detected_hands, key=lambda h: h[0].x)
         
         h1 = detected_hands[0]
         h2 = detected_hands[1] if len(detected_hands) > 1 else None
@@ -310,7 +342,7 @@ def predict():
         # Get landmark coordinates for frontend hand skeleton overlay
         landmarks_list = []
         for h in detected_hands:
-            landmarks_list.append([{'x': lm.x, 'y': lm.y} for lm in h.landmark])
+            landmarks_list.append([{'x': lm.x, 'y': lm.y} for lm in h])
         
         return jsonify({
             'letter': best['letter'],
@@ -395,12 +427,11 @@ def capture():
         if img is None:
             return jsonify({'status': 'error', 'msg': 'Could not decode image'}), 400
             
-        result = detect_hands_adaptive(img)
-        if result is None or not result.multi_hand_landmarks:
+        detected_hands = detect_hands_adaptive(img)
+        if not detected_hands:
             return jsonify({'status': 'no_hand'})
             
-        detected_hands = result.multi_hand_landmarks
-        detected_hands = sorted(detected_hands, key=lambda h: h.landmark[0].x)
+        detected_hands = sorted(detected_hands, key=lambda h: h[0].x)
         h1 = detected_hands[0]
         h2 = detected_hands[1] if len(detected_hands) > 1 else None
         
