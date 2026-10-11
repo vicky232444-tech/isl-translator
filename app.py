@@ -667,10 +667,24 @@ def import_brain():
             
         if new_samples:
             with _file_lock:
-                with open('landmarks_dataset.csv', 'a', newline='') as f:
-                    writer = csv.writer(f)
-                    for row in new_samples:
-                        writer.writerow(row)
+                import pandas as pd
+                df_curr = pd.read_csv('landmarks_dataset.csv') if os.path.exists('landmarks_dataset.csv') else pd.DataFrame()
+                existing_counts = df_curr['label'].value_counts().to_dict() if (not df_curr.empty and 'label' in df_curr.columns) else {}
+                
+                rows_to_add = []
+                for row in new_samples:
+                    if row and len(row) > 0:
+                        lbl = str(row[-1]).lower().strip()
+                        # Only append if this label has less than 280 samples in current dataset
+                        if existing_counts.get(lbl, 0) < 280:
+                            rows_to_add.append(row)
+                            existing_counts[lbl] = existing_counts.get(lbl, 0) + 1
+                            
+                if rows_to_add:
+                    with open('landmarks_dataset.csv', 'a', newline='') as f:
+                        writer = csv.writer(f)
+                        for row in rows_to_add:
+                            writer.writerow(row)
                     
         # Trigger immediate retrain with updated data
         return retrain()

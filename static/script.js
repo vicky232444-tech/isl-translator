@@ -1553,15 +1553,55 @@ function retrainAI() {
 }
 
 // ===== LOAD CUSTOM TAUGHT SIGNS ACROSS ALL DEVICES =====
+let isAutoRestoringBrain = false;
 async function loadTaughtSigns() {
     try {
         const res = await fetch('/taught_signs');
         const data = await res.json();
         const container = document.getElementById('taughtSignsList');
         if (!container) return;
-        if (data.status === 'success' && data.taught_signs && data.taught_signs.length > 0) {
+
+        const serverSigns = (data.status === 'success' && data.taught_signs) ? data.taught_signs : [];
+        
+        // Check persistent client backup in localStorage
+        let cachedBrain = null;
+        try {
+            const raw = localStorage.getItem('isl_permanent_brain');
+            if (raw) cachedBrain = JSON.parse(raw);
+        } catch (e) {}
+
+        const cachedSigns = (cachedBrain && cachedBrain.taught_signs) ? cachedBrain.taught_signs : [];
+        
+        // Find any taught signs saved in this browser that the server does not currently have
+        const missingOnServer = cachedSigns.filter(s => !serverSigns.includes(s));
+        
+        // Self-Healing Auto-Restore: If server restarted or re-spun and lost any taught signs, push them back!
+        if (!isAutoRestoringBrain && missingOnServer.length > 0 && cachedBrain && cachedBrain.samples && cachedBrain.samples.length > 0) {
+            isAutoRestoringBrain = true;
+            console.log(`[Auto-Restore] Restoring ${missingOnServer.length} missing signs (${missingOnServer.join(', ')}) to server...`);
+            try {
+                const importRes = await fetch('/import_brain', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(cachedBrain)
+                });
+                const importData = await importRes.json();
+                if (importData.status === 'success') {
+                    console.log("[Auto-Restore] Server successfully restored missing signs!");
+                    isAutoRestoringBrain = false;
+                    loadTaughtSigns();
+                    return;
+                }
+            } catch (err) {
+                console.warn("[Auto-Restore] Notice during auto-restore to server:", err);
+            }
+            isAutoRestoringBrain = false;
+        }
+
+        // Render UI phrase chips
+        if (serverSigns.length > 0) {
             container.innerHTML = '';
-            data.taught_signs.forEach(sign => {
+            serverSigns.forEach(sign => {
                 const cleanDisplay = sign.toUpperCase();
                 const chip = document.createElement('button');
                 chip.className = 'phrase-chip';
@@ -1573,39 +1613,29 @@ async function loadTaughtSigns() {
                 chip.onclick = () => insertQuickPhrase(cleanDisplay);
                 container.appendChild(chip);
             });
-            // Auto-save to browser localStorage for permanent client-side persistence
-            try {
-                fetch('/export_brain')
-                    .then(r => r.json())
-                    .then(brain => {
-                        if (brain && brain.taught_signs && brain.taught_signs.length > 0) {
-                            localStorage.setItem('isl_permanent_brain', JSON.stringify(brain));
-                        }
-                    }).catch(() => {});
-            } catch(e) {}
         } else {
-            // Self-healing: If server restarted and lost custom signs, check localStorage
-            try {
-                const cachedBrain = localStorage.getItem('isl_permanent_brain');
-                if (cachedBrain) {
-                    const parsed = JSON.parse(cachedBrain);
-                    if (parsed.taught_signs && parsed.taught_signs.length > 0) {
-                        console.log("Restoring taught signs from persistent browser storage...");
-                        fetch('/import_brain', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: cachedBrain
-                        }).then(r => r.json()).then(res => {
-                            if (res.status === 'success') {
-                                loadTaughtSigns();
-                            }
-                        }).catch(() => {});
-                        return;
-                    }
-                }
-            } catch (e) {}
             container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">None taught yet. Click \'Teach AI\' to add any word or sentence!</span>';
         }
+
+        // Non-destructive synchronization: merge latest server brain with localStorage
+        try {
+            const brainRes = await fetch('/export_brain');
+            const brainData = await brainRes.json();
+            if (brainData && brainData.taught_signs && brainData.taught_signs.length > 0) {
+                if (cachedBrain && cachedBrain.samples) {
+                    const serverSignSet = new Set(brainData.taught_signs);
+                    // Retain any samples that exist locally if not on server
+                    const extraLocalSamples = cachedBrain.samples.filter(r => !serverSignSet.has(r[r.length - 1]));
+                    if (extraLocalSamples.length > 0) {
+                        brainData.samples = (brainData.samples || []).concat(extraLocalSamples);
+                        cachedBrain.taught_signs.forEach(s => {
+                            if (!brainData.taught_signs.includes(s)) brainData.taught_signs.push(s);
+                        });
+                    }
+                }
+                localStorage.setItem('isl_permanent_brain', JSON.stringify(brainData));
+            }
+        } catch (e) {}
     } catch (err) {
         console.warn("Could not load taught signs:", err);
     }
