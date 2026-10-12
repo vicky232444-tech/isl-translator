@@ -119,6 +119,23 @@
                             </div>
                         </div>
 
+                        <!-- Presentation Speech Sequence Bar -->
+                        <div class="quick-phrases-bar" style="background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.35); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px;">
+                            <span class="phrases-label" style="color: #a5b4fc; font-weight: 700;">🎯 Presentation Sequence:</span>
+                            <div class="phrases-scroll">
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Hello')">👋 Hello</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Everyone')">👥 Everyone</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Today')">📅 Today</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Our')">🤲 Our</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Team')">🤝 Team</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Present')">🎁 Present</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Indian')">🇮🇳 Indian</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Sign')">👉 Sign</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Language')">🗣️ Language</button>
+                                <button class="phrase-chip" style="border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.2);" onclick="insertQuickPhrase('Translate')">🔄 Translate</button>
+                            </div>
+                        </div>
+
                         <!-- Quick Phrase Chips -->
                         <div class="quick-phrases-bar">
                             <span class="phrases-label">⚡ Daily Words:</span>
@@ -180,11 +197,28 @@
         <div class="tab-content" id="tab-dictionary">
             <div class="card">
                 <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                    <h3>📖 ISL Dictionary & Daily Signs</h3>
+                    <h3>📖 ISL Dictionary & Presentation Signs</h3>
                     <div class="dict-tab-toggles" style="display:flex; gap:8px;">
                         <button class="pill active" id="dictFilterAll" onclick="setDictCategory('all')" style="cursor:pointer; background:var(--accent-blue); color:white; border:none; padding:6px 14px; border-radius:12px; font-weight:600;">All</button>
+                        <button class="pill" id="dictFilterPres" onclick="setDictCategory('presentation')" style="cursor:pointer; background:rgba(99,102,241,0.2); color:#a5b4fc; border:1px solid rgba(99,102,241,0.4); padding:6px 14px; border-radius:12px; font-weight:600;">🎯 Presentation (10 Signs)</button>
                         <button class="pill" id="dictFilterWords" onclick="setDictCategory('words')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); padding:6px 14px; border-radius:12px; font-weight:600;">💬 Daily Life Words</button>
                         <button class="pill" id="dictFilterAlpha" onclick="setDictCategory('alphabet')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); padding:6px 14px; border-radius:12px; font-weight:600;">🔤 Alphabet A-Z</button>
+                    </div>
+                </div>
+
+                <!-- Presentation Signs Visual Guide Banner -->
+                <div class="visual-guide-banner" style="margin: 0.5rem 0 1rem; background: linear-gradient(135deg, rgba(99,102,241,0.18), rgba(16,185,129,0.12)); border: 1px solid rgba(99,102,241,0.4); border-radius: 16px; padding: 1.2rem; display: flex; flex-direction: column; gap: 0.8rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div>
+                            <h4 style="font-size:1.1rem; color:#e0e7ff; margin-bottom:2px; display:flex; align-items:center; gap:6px;">
+                                <span>🎯</span> ISL Presentation Signs Visual Chart (Today's Speech)
+                            </h4>
+                            <p style="font-size:0.85rem; color:#cbd5e1; margin:0;">Visual hand guide for: Hello, Everyone, Today, Our, Team, Present, Indian, Sign, Language, Translate.</p>
+                        </div>
+                        <a href="/static/presentation_signs_guide.jpg" target="_blank" class="pill" style="text-decoration:none; background:rgba(99,102,241,0.3); color:#c7d2fe; border:1px solid rgba(99,102,241,0.5); padding:6px 14px; font-size:0.85rem; border-radius:10px; font-weight:600;">🔍 Open Full Presentation Poster</a>
+                    </div>
+                    <div style="width:100%; border-radius:12px; overflow:hidden; border:1px solid rgba(255,255,255,0.1); max-height:440px; background:#0f172a; text-align:center;">
+                        <img src="/static/presentation_signs_guide.jpg" alt="ISL Presentation Signs Visual Guide" style="width:100%; height:auto; max-height:440px; object-fit:contain; display:block; margin:0 auto;">
                     </div>
                 </div>
                 <div class="visual-guide-banner" style="margin: 0.5rem 0 1.2rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border); border-radius: 16px; padding: 1.2rem; display: flex; flex-direction: column; gap: 0.8rem;">

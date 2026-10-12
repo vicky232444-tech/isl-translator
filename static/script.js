@@ -1038,22 +1038,71 @@ const DAILY_ISL_WORDS = [
         word: "HELLO",
         hindi: "नमस्ते / हेलो",
         icon: "👋",
-        category: "Greetings",
-        gesture: "Dominant hand raises near forehead/temple like a crisp salute, then smoothly sweeps forward and waves toward the viewer with a friendly smile."
-    },
-    {
-        word: "HEY",
-        hindi: "सुनो / हे",
-        icon: "✋",
-        category: "Greetings",
-        gesture: "Raise open palm at shoulder height facing the other person and gently wave side-to-side to catch their attention."
+        category: "Presentation / Speech",
+        gesture: "Dominant hand raises near forehead/temple with open palm facing forward, waving toward the viewer with a friendly smile."
     },
     {
         word: "EVERYONE",
         hindi: "सब लोग / हर कोई",
         icon: "👥",
-        category: "Social",
-        gesture: "Hold both hands in front with palms facing inward, sweep both hands outward simultaneously in a wide encompassing circle to indicate the whole group."
+        category: "Presentation / Speech",
+        gesture: "Hold both hands in front with palms facing inward, sweep both hands outward simultaneously in a wide encompassing circle."
+    },
+    {
+        word: "TODAY",
+        hindi: "आज",
+        icon: "📅",
+        category: "Presentation / Speech",
+        gesture: "Both hands held open in front of body at waist level with palms facing upward, gently dropped downwards twice."
+    },
+    {
+        word: "OUR",
+        hindi: "हमारा / हमारी",
+        icon: "🤲",
+        category: "Presentation / Speech",
+        gesture: "Dominant cupped hand placed near right chest/shoulder, then sweeping in an inward curve across the chest over your heart."
+    },
+    {
+        word: "TEAM",
+        hindi: "टीम / समूह",
+        icon: "🤝",
+        category: "Presentation / Speech",
+        gesture: "Both hands curved into 'C' shapes starting apart and coming together in center so fingertips meet, forming a circle."
+    },
+    {
+        word: "PRESENT",
+        hindi: "प्रस्तुत / पेश करना",
+        icon: "🎁",
+        category: "Presentation / Speech",
+        gesture: "Both open hands held side-by-side at chest level with palms facing upward/forward, extending gently forward toward audience."
+    },
+    {
+        word: "INDIAN",
+        hindi: "भारतीय",
+        icon: "🇮🇳",
+        category: "Presentation / Speech",
+        gesture: "Dominant hand with index finger pointing up (or thumb) gently touching the center of the forehead at the bindi/tilak position."
+    },
+    {
+        word: "SIGN",
+        hindi: "साइन / संकेत",
+        icon: "👉",
+        category: "Presentation / Speech",
+        gesture: "Both hands with index fingers extended pointing horizontally toward each other in front of chest, rolling in small alternating circles."
+    },
+    {
+        word: "LANGUAGE",
+        hindi: "भाषा",
+        icon: "🗣️",
+        category: "Presentation / Speech",
+        gesture: "Both hands form 'L' shapes (thumb and index at 90 degrees) held side-by-side in front of chest, moving apart horizontally."
+    },
+    {
+        word: "TRANSLATE",
+        hindi: "अनुवाद / ट्रांसलेट",
+        icon: "🔄",
+        category: "Presentation / Speech",
+        gesture: "Dominant flat hand placed over non-dominant flat hand in front of chest, then rotating and flipping over to indicate conversion."
     },
     {
         word: "THANK YOU",
@@ -1061,6 +1110,13 @@ const DAILY_ISL_WORDS = [
         icon: "🙏",
         category: "Polite",
         gesture: "Place fingertips of flat dominant hand gently against your lips or chin, then extend the hand forward and slightly downward toward the recipient with a warm nod."
+    },
+    {
+        word: "HEY",
+        hindi: "सुनो / हे",
+        icon: "✋",
+        category: "Greetings",
+        gesture: "Raise open palm at shoulder height facing the other person and gently wave side-to-side to catch their attention."
     },
     {
         word: "HOW ARE YOU?",
@@ -1237,19 +1293,20 @@ let currentDictCategory = 'all';
 window.setDictCategory = function(cat) {
     currentDictCategory = cat;
     const allBtn = document.getElementById('dictFilterAll');
+    const presBtn = document.getElementById('dictFilterPres');
     const wordsBtn = document.getElementById('dictFilterWords');
     const alphaBtn = document.getElementById('dictFilterAlpha');
     
-    [allBtn, wordsBtn, alphaBtn].forEach(b => {
+    [allBtn, presBtn, wordsBtn, alphaBtn].forEach(b => {
         if (!b) return;
         b.style.background = 'rgba(255, 255, 255, 0.06)';
         b.style.color = 'var(--text-secondary)';
         b.style.border = '1px solid var(--border)';
     });
     
-    let activeBtn = cat === 'words' ? wordsBtn : (cat === 'alphabet' ? alphaBtn : allBtn);
+    let activeBtn = cat === 'presentation' ? presBtn : (cat === 'words' ? wordsBtn : (cat === 'alphabet' ? alphaBtn : allBtn));
     if (activeBtn) {
-        activeBtn.style.background = 'var(--accent-blue)';
+        activeBtn.style.background = cat === 'presentation' ? 'rgba(99, 102, 241, 0.8)' : 'var(--accent-blue)';
         activeBtn.style.color = 'white';
         activeBtn.style.border = 'none';
     }
@@ -1264,9 +1321,12 @@ function renderDictionary(filter = '') {
     const q = (filter || '').trim().toLowerCase();
     let count = 0;
 
-    // Render Daily Words
-    if (currentDictCategory === 'all' || currentDictCategory === 'words') {
+    // Render Daily / Presentation Words
+    if (currentDictCategory === 'all' || currentDictCategory === 'words' || currentDictCategory === 'presentation') {
         const filteredWords = DAILY_ISL_WORDS.filter(w => {
+            if (currentDictCategory === 'presentation' && !w.category.includes('Presentation')) {
+                return false;
+            }
             if (!q) return true;
             return w.word.toLowerCase().includes(q) ||
                    w.hindi.toLowerCase().includes(q) ||
