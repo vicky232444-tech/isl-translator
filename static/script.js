@@ -240,19 +240,15 @@ async function startCamera(deviceId = null) {
         const constraints = {
             audio: false,
             video: {
-                width: { ideal: 1280, max: 1920 },
-                height: { ideal: 720, max: 1080 },
-                frameRate: { ideal: 60, min: 30 }
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                facingMode: currentFacingMode === 'environment' ? { ideal: 'environment' } : { ideal: 'user' }
             }
         };
 
         if (deviceId) {
             selectedDeviceId = deviceId;
             constraints.video.deviceId = { exact: deviceId };
-        } else if (currentFacingMode === 'environment') {
-            constraints.video.facingMode = { ideal: 'environment' };
-        } else {
-            constraints.video.facingMode = { ideal: 'user' };
         }
 
         stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -287,35 +283,30 @@ async function startCamera(deviceId = null) {
         // Discover and refresh all connected webcams
         await updateCameraList();
     } catch (err) {
-        // Fallback: If requested back camera or specific deviceId wasn't found, fall back to default camera at 60 FPS
-        if (deviceId || currentFacingMode === 'environment') {
-            console.warn("Primary camera option failed, falling back to default:", err);
-            selectedDeviceId = null;
-            currentFacingMode = 'user';
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60, min: 30 } },
-                    audio: false
-                });
-                video.srcObject = stream;
-                applyCameraMirroring();
-                updateFlipButtonUI();
-                await video.play();
-                statusPill.innerHTML = '🟢 Live';
-                statusPill.style.color = '#10b981';
-                if (camBtnText) camBtnText.textContent = 'Stop Camera';
-                predicting = true;
-                monitorVideoFps();
-                runHighFpsPredictionLoop();
-                await updateCameraList();
-                return;
-            } catch (fallbackErr) {
-                console.error("Fallback camera failed:", fallbackErr);
-            }
+        console.warn("Primary camera constraints failed, attempting universal fallback:", err);
+        try {
+            // Universal fallback: standard video with zero strict constraints
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            video.srcObject = stream;
+            applyCameraMirroring();
+            updateFlipButtonUI();
+            if (videoOverlay) videoOverlay.classList.add('hidden');
+            if (roiGuide) roiGuide.classList.add('visible');
+            await video.play();
+            statusPill.innerHTML = '🟢 Live';
+            statusPill.style.color = '#10b981';
+            if (camBtnText) camBtnText.textContent = 'Stop Camera';
+            predicting = true;
+            monitorVideoFps();
+            runHighFpsPredictionLoop();
+            await updateCameraList();
+            return;
+        } catch (fallbackErr) {
+            console.error("Camera completely inaccessible:", fallbackErr);
+            statusPill.innerHTML = '🔴 Camera Off';
+            statusPill.style.color = '#ef4444';
+            if (videoOverlay) videoOverlay.classList.remove('hidden');
         }
-        statusPill.innerHTML = '🔴 Camera Off';
-        statusPill.style.color = '#ef4444';
-        console.error("Camera error:", err);
     }
 }
 
@@ -338,13 +329,10 @@ window.switchCameraDevice = async function(deviceId) {
     await startCamera(deviceId);
 };
 
-// Auto-start camera when page loads so camera is never missing!
+// Auto-start camera when page loads cleanly once
 window.addEventListener('DOMContentLoaded', () => {
     startCamera();
 });
-setTimeout(() => {
-    if (!stream) startCamera();
-}, 500);
 
 function stopCamera() {
     if (stream) {
@@ -488,16 +476,16 @@ function updateUI(data) {
 
     drawLandmarks(data.landmarks);
 
-    // Auto-Type Logic: Confirms and types at 30% confidence for ultra-fast, snappy response!
-    if (conf >= 30) {
+    // Auto-Type Logic: Requires stable hold with >= 55% confidence for presentation accuracy!
+    if (conf >= 55) {
         let signKey = displaySign;
         if (signKey === stableLetter) {
             stableCount++;
-            let progress = Math.min(100, (stableCount / 2) * 100);
-            autoTypeStatus.textContent = `Confirming '${displaySign}'... ${Math.round(progress)}%`;
+            let progress = Math.min(100, Math.round((stableCount / 4) * 100));
+            autoTypeStatus.textContent = `Confirming '${displaySign}'... ${progress}%`;
             autoTypeStatus.style.color = 'var(--accent-blue)';
             
-            if (stableCount >= 2 && signKey !== lastAddedLetter) {
+            if (stableCount >= 4 && signKey !== lastAddedLetter) {
                 if (displaySign.length > 1) {
                     // It's a full word! Insert whole phrase and speak
                     insertQuickPhrase(displaySign);
@@ -515,7 +503,7 @@ function updateUI(data) {
         } else {
             stableLetter = signKey;
             stableCount = 1;
-            lastAddedLetter = ""; // Immediately reset so new letter can type without delay!
+            lastAddedLetter = ""; // Reset so new letter can type without delay once held!
             autoTypeStatus.textContent = `Recognizing '${displaySign}' (${conf}%)...`;
             autoTypeStatus.style.color = 'var(--text-muted)';
         }
@@ -523,7 +511,7 @@ function updateUI(data) {
         stableLetter = "";
         stableCount = 0;
         lastAddedLetter = "";
-        autoTypeStatus.textContent = 'Hold sign (min 30%)...';
+        autoTypeStatus.textContent = 'Hold steady to confirm...';
         autoTypeStatus.style.color = 'var(--text-muted)';
     }
 }

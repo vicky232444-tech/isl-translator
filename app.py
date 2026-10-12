@@ -371,19 +371,15 @@ def predict():
         num_classes = min(len(local_labels), len(adjusted_proba))
         top1_raw_idx = int(np.argmax(adjusted_proba[:num_classes]))
         
-        # Only boost taught sign if it is an actual top contender (prevents stealing from baseline signs like thank_you)
-        for idx in range(num_classes):
-            lbl = local_labels[idx]
-            if lbl in user_taught_signs:
-                if idx == top1_raw_idx or adjusted_proba[idx] >= adjusted_proba[top1_raw_idx] - 0.06:
-                    adjusted_proba[idx] = min(1.0, adjusted_proba[idx] * 1.25)
-                
-        sum_p = np.sum(adjusted_proba[:num_classes])
-        if sum_p > 0:
-            adjusted_proba = adjusted_proba / sum_p
+        # Boost taught sign ONLY when it is ALREADY the top prediction (sharpens its margin without stealing from other signs)
+        if top1_raw_idx < len(local_labels) and local_labels[top1_raw_idx] in user_taught_signs:
+            adjusted_proba[top1_raw_idx] = min(1.0, adjusted_proba[top1_raw_idx] * 1.25)
+            sum_p = np.sum(adjusted_proba[:num_classes])
+            if sum_p > 0:
+                adjusted_proba = adjusted_proba / sum_p
 
-        # Temperature calibration (T=0.60): converts dominant votes in 42-class RF into high, crisp confidence (75-95%)
-        T = 0.60
+        # Temperature calibration (T=0.55): converts dominant votes in 42-class RF into high, crisp confidence (80-99%)
+        T = 0.55
         log_p = np.log(np.maximum(adjusted_proba[:num_classes], 1e-7))
         calibrated_p = np.exp(log_p / T)
         calibrated_p = calibrated_p / np.sum(calibrated_p)
@@ -431,7 +427,7 @@ def predict_landmarks():
     try:
         features = np.array(data['features'], dtype=np.float32).reshape(1, -1)
         proba = landmark_model.predict_proba(features)[0]
-        T = 0.60
+        T = 0.55
         log_p = np.log(np.maximum(proba, 1e-7))
         calibrated_p = np.exp(log_p / T)
         calibrated_p = calibrated_p / np.sum(calibrated_p)
