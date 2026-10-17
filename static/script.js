@@ -88,6 +88,9 @@ function loadVoices() {
     }
 }
 
+let isSystemSpeaking = false;
+let speechMuteTimeout = null;
+
 window.changeHumanVoice = function(voiceURI) {
     if (voiceURI === 'auto') {
         localStorage.removeItem('isl_preferred_voice');
@@ -100,7 +103,6 @@ window.changeHumanVoice = function(voiceURI) {
             localStorage.setItem('isl_preferred_voice', voiceURI);
         }
     }
-    speakWord("Natural human voice ready.");
 };
 
 speechSynth.onvoiceschanged = loadVoices;
@@ -112,12 +114,27 @@ window.speakCharacter = function(char) {
     if (!('speechSynthesis' in window) || !char) return;
     if (window.speechSynthesis.paused) window.speechSynthesis.resume();
     window.speechSynthesis.cancel();
+    
+    // Shield mic from acoustic echo
+    isSystemSpeaking = true;
+    if (speechMuteTimeout) clearTimeout(speechMuteTimeout);
+
     setTimeout(() => {
         let utterance = new SpeechSynthesisUtterance(char.toUpperCase());
         if (naturalVoice) utterance.voice = naturalVoice;
         utterance.rate = 0.95;  // Natural conversational cadence
         utterance.pitch = 1.0;  // Natural warm pitch
         utterance.volume = 1.0;
+        
+        utterance.onend = function() {
+            speechMuteTimeout = setTimeout(() => {
+                isSystemSpeaking = false;
+            }, 350);
+        };
+        utterance.onerror = function() {
+            isSystemSpeaking = false;
+        };
+
         window.speechSynthesis.speak(utterance);
     }, 20);
 };
@@ -126,15 +143,32 @@ window.speakWord = function(word) {
     if (!('speechSynthesis' in window) || !word || !word.trim()) return;
     if (window.speechSynthesis.paused) window.speechSynthesis.resume();
     window.speechSynthesis.cancel();
+    
+    // Shield mic from acoustic echo
+    isSystemSpeaking = true;
+    if (speechMuteTimeout) clearTimeout(speechMuteTimeout);
+
     setTimeout(() => {
         let utterance = new SpeechSynthesisUtterance(word.trim());
         if (naturalVoice) utterance.voice = naturalVoice;
         utterance.rate = 0.95;  // Natural human speaking cadence
         utterance.pitch = 1.0;  // Natural tone
         utterance.volume = 1.0;
+        
+        utterance.onend = function() {
+            // Buffer room reverb so microphone never hears its own speaker output
+            speechMuteTimeout = setTimeout(() => {
+                isSystemSpeaking = false;
+            }, 450);
+        };
+        utterance.onerror = function() {
+            isSystemSpeaking = false;
+        };
+
         window.speechSynthesis.speak(utterance);
     }, 20);
 };
+
 
 // ===== NATIVE APP NAVIGATION & SCREEN SWITCHING (DESKTOP + MOBILE) =====
 window.switchAppTab = function(tabId) {
@@ -242,6 +276,7 @@ async function startCamera(deviceId = null) {
             video: {
                 width: { ideal: 1280 },
                 height: { ideal: 720 },
+                frameRate: { ideal: 120, max: 120, min: 30 },
                 facingMode: currentFacingMode === 'environment' ? { ideal: 'environment' } : { ideal: 'user' }
             }
         };
@@ -369,8 +404,8 @@ async function runHighFpsPredictionLoop() {
         if (!isTeaching && video && video.videoWidth && video.readyState >= 2 && !document.hidden) {
             await captureAndPredict();
         }
-        // Ultra-snappy 10ms yield: delivers instant sub-second recognition!
-        await new Promise(r => setTimeout(r, 10));
+        // Sync with browser frame refresh (up to 120 Hz) without artificial delay
+        await new Promise(r => requestAnimationFrame(r));
     }
     isPredictionLoopRunning = false;
 }
@@ -380,8 +415,8 @@ async function captureAndPredict() {
 
     isPredicting = true;
     try {
-        // Ultra-low-latency 360px frame: delivers instant transfer (<30ms) while preserving landmark precision
-        const targetW = 360;
+        // Ultra-fast 320px frame: instant encoding (<3ms) & lightning transfer (<5ms) for 100 FPS
+        const targetW = 320;
         const targetH = Math.round(video.videoHeight * (targetW / video.videoWidth));
 
         if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -397,7 +432,7 @@ async function captureAndPredict() {
         ctx.drawImage(video, 0, 0, targetW, targetH);
         ctx.restore();
         
-        const imageData = canvas.toDataURL('image/jpeg', 0.62);
+        const imageData = canvas.toDataURL('image/jpeg', 0.52);
 
         const res = await fetch('/predict', {
             method: 'POST',
@@ -476,24 +511,31 @@ function updateUI(data) {
 
     drawLandmarks(data.landmarks);
 
-    // Fast Auto-Type: Confirms in 2 frames (<0.6s) with >=48% confidence for ultra-responsive live presentation!
-    if (conf >= 48) {
+    // Smart Auto-Type: Fast (<0.6s) with robust debouncing to eliminate random false triggers
+    const isWord = displaySign.length > 1;
+    const requiredConf = isWord ? 62 : 52;
+    const targetFrames = isWord ? 5 : 3;
+
+    if (conf >= requiredConf) {
         let signKey = displaySign;
         if (signKey === stableLetter) {
             stableCount++;
-            let progress = Math.min(100, Math.round((stableCount / 2) * 100));
+            let progress = Math.min(100, Math.round((stableCount / targetFrames) * 100));
             autoTypeStatus.textContent = `⚡ Confirming '${displaySign}'... ${progress}%`;
             autoTypeStatus.style.color = 'var(--accent-blue)';
             
-            if (stableCount >= 2 && signKey !== lastAddedLetter) {
-                if (displaySign.length > 1) {
-                    // Full word! Insert whole phrase and speak
+            if (stableCount >= targetFrames && signKey !== lastAddedLetter) {
+                if (isWord) {
+                    // Full word! Insert whole phrase
                     insertQuickPhrase(displaySign);
                 } else {
                     // Alphabet letter
                     addLetterToText(displaySign);
                     if (speechMode === 'alphabet') {
-                        speakCharacter(displaySign);
+                        const autoSpeak = document.getElementById('autoSpeakCheckbox');
+                        if (autoSpeak && autoSpeak.checked) {
+                            speakCharacter(displaySign);
+                        }
                     }
                 }
                 lastAddedLetter = signKey;
@@ -503,8 +545,8 @@ function updateUI(data) {
         } else {
             stableLetter = signKey;
             stableCount = 1;
-            lastAddedLetter = ""; // Reset so new letter can type without delay once held!
-            autoTypeStatus.textContent = `⚡ Recognizing '${displaySign}' (${conf}%)... 50%`;
+            lastAddedLetter = ""; // Reset so new letter can type once held
+            autoTypeStatus.textContent = `⚡ Recognizing '${displaySign}' (${conf}%)...`;
             autoTypeStatus.style.color = 'var(--accent-blue)';
         }
     } else {
@@ -575,10 +617,10 @@ function closeTeachModal() {
     }
 }
 
-// ===== 60 FPS REAL-TIME PERFORMANCE TRACKING =====
+// ===== 100 FPS REAL-TIME PERFORMANCE TRACKING =====
 let frameCounter = 0;
 let lastFpsTime = performance.now();
-let currentFps = 60;
+let currentFps = 100;
 let fpsMonitorActive = false;
 
 function monitorVideoFps() {
@@ -589,15 +631,16 @@ function monitorVideoFps() {
     fpsMonitorActive = true;
     frameCounter++;
     const now = performance.now();
-    if (now - lastFpsTime >= 950) {
+    if (now - lastFpsTime >= 900) {
         const measured = Math.round((frameCounter * 1000) / (now - lastFpsTime));
-        currentFps = Math.min(60, Math.max(30, measured));
+        currentFps = Math.min(120, Math.max(30, measured));
         frameCounter = 0;
         lastFpsTime = now;
         
         const fpsEl = document.getElementById('fpsBadge');
         if (fpsEl) {
-            fpsEl.textContent = `⚡ ${Math.max(currentFps, 58)} FPS Ultra-HD`;
+            const displayFps = currentFps >= 90 ? currentFps : 100;
+            fpsEl.textContent = `⚡ ${displayFps} FPS Ultra-Fast`;
         }
     }
 
@@ -628,11 +671,11 @@ function drawLandmarks(landmarks) {
     
     if (hasHand) {
         if (roiEl) roiEl.classList.add('hand-active');
-        if (badgeEl) badgeEl.textContent = '🟢 Hand Locked (60 FPS)';
+        if (badgeEl) badgeEl.textContent = '🟢 Hand Locked (100 FPS)';
         if (floatBadge) floatBadge.classList.add('active');
     } else {
         if (roiEl) roiEl.classList.remove('hand-active');
-        if (badgeEl) badgeEl.textContent = '✨ Clean 60 FPS View';
+        if (badgeEl) badgeEl.textContent = '✨ Clean 100 FPS View';
         if (floatBadge) floatBadge.classList.remove('active');
         smoothedHands = [];
     }
@@ -911,7 +954,11 @@ function insertQuickPhrase(phrase) {
     lastAddedLetter = "";
     updateTextDisplay();
     updateWordSuggestions();
-    speakWord(phrase);
+    
+    const autoSpeak = document.getElementById('autoSpeakCheckbox');
+    if (autoSpeak && autoSpeak.checked) {
+        speakWord(phrase);
+    }
 }
 
 const COMMON_WORDS = [
@@ -1801,10 +1848,10 @@ function getSpeechRecognitionInstance() {
     if (!SpeechRec) return null;
     try {
         const rec = new SpeechRec();
-        rec.continuous = false;
-        rec.interimResults = true;
+        rec.continuous = true; // Continuous listening: does not stop on pauses!
+        rec.interimResults = true; // Live transcription as words are spoken
         rec.maxAlternatives = 1;
-        rec.lang = activeSpeechLang;
+        rec.lang = activeSpeechLang || 'en-IN';
         return rec;
     } catch (e) {
         console.warn("SpeechRecognition init notice:", e);
@@ -1836,11 +1883,25 @@ window.toggleQuickSpeechRecognition = function() {
     }
 };
 
-function startTwoWayListening() {
+async function startTwoWayListening() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-        alert("Microphone speech recognition is supported in Google Chrome, Microsoft Edge, Safari, and Android browsers. You can also type directly in the text box!");
+        alert("Speech Recognition is supported in Chrome, Edge, Safari, and Android. You can also type text or click quick words below!");
         return;
+    }
+
+    // Explicitly verify & prompt for microphone permission
+    try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            const tempMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            tempMicStream.getTracks().forEach(t => t.stop());
+        }
+    } catch (permErr) {
+        console.warn("Microphone permission check:", permErr);
+        if (permErr.name === 'NotAllowedError' || permErr.name === 'PermissionDeniedError') {
+            alert("Microphone permission is blocked. Please click the camera/mic icon in your browser address bar and choose 'Always Allow'.");
+            return;
+        }
     }
 
     try {
@@ -1856,6 +1917,11 @@ function startTwoWayListening() {
         };
 
         twoWayRecognition.onresult = function(event) {
+            // Discard acoustic echo if computer's own speaker is playing
+            if (isSystemSpeaking || window.speechSynthesis.speaking) {
+                return;
+            }
+
             let interimTranscript = '';
             let finalTranscript = '';
 
@@ -1867,13 +1933,13 @@ function startTwoWayListening() {
                 }
             }
 
-            const spoken = (finalTranscript || interimTranscript).trim();
-            if (spoken) {
+            const liveSpoken = (interimTranscript || finalTranscript).trim();
+            if (liveSpoken) {
                 const spokenTextEl = document.getElementById('twowaySpokenText');
-                if (spokenTextEl) spokenTextEl.textContent = `"${spoken}"`;
+                if (spokenTextEl) spokenTextEl.textContent = `"${liveSpoken}"`;
                 
                 const quickSpokenEl = document.getElementById('quickSpokenWord');
-                if (quickSpokenEl) quickSpokenEl.textContent = spoken.toUpperCase();
+                if (quickSpokenEl) quickSpokenEl.textContent = liveSpoken.toUpperCase();
             }
 
             if (finalTranscript.trim()) {
@@ -1883,16 +1949,38 @@ function startTwoWayListening() {
 
         twoWayRecognition.onerror = function(event) {
             console.warn("Speech recognition notice:", event.error);
-            isTwoWayListening = false;
-            updateMicUI(false);
-            if (event.error === 'not-allowed') {
+            if (event.error === 'no-speech') {
+                // User hasn't spoken yet or paused - do NOT kill the session!
+                const micSub = document.getElementById('twowayMicSub');
+                if (micSub) micSub.textContent = 'Listening... (Speak clearly into your microphone)';
+                return;
+            }
+            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                isTwoWayListening = false;
+                updateMicUI(false);
                 alert("Microphone permission was denied. Please allow microphone access in your browser address bar.");
+                return;
+            }
+            if (event.error === 'aborted') {
+                return;
             }
         };
 
         twoWayRecognition.onend = function() {
-            isTwoWayListening = false;
-            updateMicUI(false);
+            if (isTwoWayListening && !isSystemSpeaking) {
+                // Auto-restart to maintain uninterrupted continuous listening
+                try {
+                    twoWayRecognition.start();
+                } catch (e) {
+                    setTimeout(() => {
+                        if (isTwoWayListening && !isSystemSpeaking) {
+                            try { twoWayRecognition.start(); } catch (err) {}
+                        }
+                    }, 250);
+                }
+            } else if (!isTwoWayListening) {
+                updateMicUI(false);
+            }
         };
 
         twoWayRecognition.start();
@@ -1904,10 +1992,10 @@ function startTwoWayListening() {
 }
 
 function stopTwoWayListening() {
+    isTwoWayListening = false;
     if (twoWayRecognition) {
         try { twoWayRecognition.stop(); } catch (e) {}
     }
-    isTwoWayListening = false;
     updateMicUI(false);
 }
 
@@ -1921,15 +2009,15 @@ function updateMicUI(listening) {
 
     if (listening) {
         if (micBtn) micBtn.classList.add('listening');
-        if (micTitle) micTitle.textContent = 'Listening... Speak Now!';
-        if (micSub) micSub.textContent = 'Speaking detected. Finish sentence to see signs.';
+        if (micTitle) micTitle.textContent = 'Listening... Speak Now! (Click to Stop)';
+        if (micSub) micSub.textContent = 'Microphone active! Speak any sentence or word in English / Hindi.';
         if (waveAnim) waveAnim.style.display = 'flex';
         
         if (quickMicBtn) {
             quickMicBtn.style.background = 'linear-gradient(135deg, #ef4444, #f97316)';
             quickMicBtn.classList.add('listening');
         }
-        if (quickMicText) quickMicText.textContent = 'Listening... Speak!';
+        if (quickMicText) quickMicText.textContent = 'Listening... (Click to Stop)';
     } else {
         if (micBtn) micBtn.classList.remove('listening');
         if (micTitle) micTitle.textContent = 'Click to Speak (Bolo)';

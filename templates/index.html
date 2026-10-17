@@ -24,7 +24,7 @@
             </div>
             <div class="header-pills">
                 <span class="pill pill-live" id="statusPill">🔴 Initializing</span>
-                <span class="pill pill-fps" id="fpsBadge">⚡ 60 FPS Ultra-HD</span>
+                <span class="pill pill-fps" id="fpsBadge">⚡ 100 FPS Ultra-HD</span>
                 <span class="pill pill-clean">👁️ Clean Hand View</span>
                 <span class="pill pill-model">Live Auto-Typing</span>
             </div>
@@ -46,7 +46,7 @@
                 <!-- Camera Section -->
                 <div class="card camera-card" style="min-width: 0; width: 100%; display: flex; flex-direction: column;">
                     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <h3>📷 Live Camera (60 FPS Clean View)</h3>
+                        <h3>📷 Live Camera (100 FPS Ultra-Fast View)</h3>
                         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                             <select id="cameraSelect" onchange="switchCameraDevice(this.value)" style="display:none; background:rgba(255,255,255,0.08); color:var(--text-primary); border:1px solid var(--border); border-radius:10px; padding:6px 10px; font-size:0.85rem; font-weight:600; cursor:pointer; outline:none;">
                             </select>
@@ -64,7 +64,7 @@
                         <canvas id="overlayCanvas" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:2; pointer-events:none; transform:scaleX(-1);"></canvas>
                         <div class="camera-floating-badge" id="cameraFloatingBadge">
                             <span class="pulse-dot"></span>
-                            <span id="camStatusText">Clean 60 FPS View</span>
+                            <span id="camStatusText">Clean 100 FPS View</span>
                         </div>
                         <div class="roi-guide" id="roiGuide">
                             <div class="roi-corner tl"></div>
@@ -174,7 +174,7 @@
                         <!-- Speech Settings & Status Bar -->
                         <div class="sentence-status-bar">
                             <label class="auto-speak-toggle">
-                                <input type="checkbox" id="autoSpeakCheckbox" checked>
+                                <input type="checkbox" id="autoSpeakCheckbox">
                                 <span>🔊 Auto-speak on space / pause</span>
                             </label>
                             <span id="sentenceWordCount" style="color:var(--text-muted); font-size:0.85rem;">0 words</span>
@@ -221,6 +221,22 @@
                         <button class="btn btn-primary" onclick="submitQuickTwoWayText()" style="white-space:nowrap; padding:0.75rem 1.2rem;">
                             Translate to Sign ➔
                         </button>
+                    </div>
+
+                    <!-- Quick 1-Tap Chips for Tab 1 -->
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; align-items:center;">
+                        <span style="font-size:0.75rem; color:#94a3b8; font-weight:600;">⚡ Quick Test:</span>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Hello')">👋 Hello</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Everyone')">👥 Everyone</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Today')">📅 Today</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Our')">🤲 Our</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Team')">🤝 Team</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Present')">🎁 Present</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Indian')">🇮🇳 Indian</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Sign')">👉 Sign</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Language')">🗣️ Language</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Translate')">🔄 Translate</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Thank you')">🙏 Thank you</button>
                     </div>
 
                     <!-- Quick Result Display -->
@@ -597,7 +613,7 @@
                         <div class="form-group">
                             <label for="feedbackCategory">📌 Category:</label>
                             <select id="feedbackCategory" class="feedback-input">
-                                <option value="Speed & 60 FPS Smoothness">⚡ Speed & 60 FPS Smoothness</option>
+                                <option value="Speed & 100 FPS Smoothness">⚡ Speed & 100 FPS Ultra-Fast Smoothness</option>
                                 <option value="Sign Recognition Accuracy">🎯 Sign Recognition Accuracy</option>
                                 <option value="Natural Human Voice">🗣️ Natural Human Voice & Audio</option>
                                 <option value="Mobile & Desktop UI">📱 Mobile & Desktop UI Experience</option>

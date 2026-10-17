@@ -1,4 +1,4 @@
-/* ===== ISL TRANSLATOR: PRODUCTION APP GRADE STYLESHEET (NATIVE APP + 60 FPS + PWA READY) ===== */
+/* ===== ISL TRANSLATOR: PRODUCTION APP GRADE STYLESHEET (NATIVE APP + 100 FPS + PWA READY) ===== */
 
 /* ===== RESET & ROOT VARIABLES ===== */
 * {
@@ -287,7 +287,7 @@ h1 {
     width: 100%;
 }
 
-/* ===== REAL-TIME 60 FPS CLEAN CAMERA VIEW ===== */
+/* ===== REAL-TIME 100 FPS CLEAN CAMERA VIEW ===== */
 .camera-card {
     min-width: 0;
     width: 100%;
