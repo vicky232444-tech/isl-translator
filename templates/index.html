@@ -33,6 +33,7 @@
         <!-- Navigation Tabs -->
         <nav class="tabs">
             <button class="tab active" data-tab="translator">📷 Live Camera & Translator</button>
+            <button class="tab" data-tab="twoway" id="twoWayTabBtn" style="border: 1px solid rgba(99, 102, 241, 0.45); background: rgba(99, 102, 241, 0.15); color: #c7d2fe; font-weight: 700;">🔄 Two-Way Communication (Voice ↔ Sign)</button>
             <button class="tab" data-tab="dictionary">📖 Dictionary</button>
             <button class="tab" data-tab="learn">🎬 Learn ISL (Videos)</button>
             <button class="tab" data-tab="feedback">💬 Feedback & Community</button>
@@ -186,7 +187,271 @@
                             <button class="btn btn-accent" id="speakSentenceBtn" style="background:var(--gradient-1); box-shadow: 0 6px 0px #7c3aed, 0 10px 15px rgba(139,92,246,0.4);" onclick="speakFullSentence()">
                                 📢 Speak Sentence
                             </button>
+                            <button class="btn btn-outline" id="sendToTwoWayBtn" onclick="sendSentenceToTwoWay()" style="background:rgba(99,102,241,0.18); color:#c7d2fe; border:1px solid rgba(99,102,241,0.5); font-weight:600; grid-column: span 2;" title="Send this sentence to Two-Way Conversation">
+                                💬 Add to Two-Way Conversation (Hearing Person Hears & Reads)
+                            </button>
                             <button class="btn btn-primary btn-wide" onclick="openTeachModal()" style="background:var(--gradient-3); border:none; grid-column: span 2;">🎓 Teach AI a New Sign</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Two-Way Communication Card (Hearing -> Deaf) -->
+            <div class="card twoway-quick-card" style="margin-top: 1.2rem; border: 1px solid rgba(99, 102, 241, 0.35); background: linear-gradient(180deg, rgba(30, 27, 75, 0.4) 0%, rgba(15, 23, 42, 0.6) 100%);">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span style="font-size:1.4rem;">🔄</span>
+                        <div>
+                            <h3 style="margin:0; font-size:1.15rem; color:#e0e7ff;">Two-Way Voice ↔ Sign (Hearing Person Speaks)</h3>
+                            <p style="margin:0; font-size:0.8rem; color:#94a3b8;">When hearing person speaks, computer displays the ISL sign & text, and repeats the word aloud!</p>
+                        </div>
+                    </div>
+                    <button class="pill" onclick="switchAppTab('twoway')" style="cursor:pointer; background:rgba(99,102,241,0.3); color:#c7d2fe; border:1px solid rgba(99,102,241,0.5); font-weight:600; padding:6px 14px;">
+                        Open Full Two-Way Studio ↗
+                    </button>
+                </div>
+
+                <div class="twoway-quick-body" style="padding: 1.2rem;">
+                    <!-- Quick Voice Input Bar -->
+                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                        <button class="btn btn-accent" id="quickMicBtn" onclick="toggleQuickSpeechRecognition()" style="display:flex; align-items:center; gap:8px; padding:0.75rem 1.4rem; font-weight:700; background:linear-gradient(135deg, #4f46e5, #06b6d4);">
+                            <span id="quickMicIcon">🎙️</span> <span id="quickMicText">Click to Speak (Bolo)</span>
+                        </button>
+                        <input type="text" id="quickTextInput" placeholder="Or type any word (e.g. Hello, Thank you, Water, Team)..." onkeypress="handleQuickTwoWayKey(event)" style="flex:1; min-width:220px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.12); color:#fff; border-radius:12px; padding:0.75rem 1rem; font-size:0.95rem;">
+                        <button class="btn btn-primary" onclick="submitQuickTwoWayText()" style="white-space:nowrap; padding:0.75rem 1.2rem;">
+                            Translate to Sign ➔
+                        </button>
+                    </div>
+
+                    <!-- Quick Result Display -->
+                    <div id="quickResultCard" class="quick-result-card" style="display:none; background:rgba(0,0,0,0.35); border:1px solid rgba(99,102,241,0.3); border-radius:14px; padding:1.2rem; margin-top:1rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
+                            <div style="flex:1; min-width:240px;">
+                                <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                                    <span class="pill" style="background:rgba(99,102,241,0.25); color:#c7d2fe; font-size:0.75rem;">🎙️ Recognized Speech</span>
+                                    <span id="quickHindiBadge" class="pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7; font-size:0.75rem;"></span>
+                                </div>
+                                <h2 id="quickSpokenWord" style="margin:0 0 8px 0; font-size:2rem; color:#fff; font-family:'Space Grotesk', sans-serif;">HELLO</h2>
+                                <p id="quickGestureDesc" style="margin:0; font-size:0.9rem; color:#94a3b8; line-height:1.5;">Sign instructions appear here...</p>
+                                <div style="margin-top:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                    <button class="btn btn-sm btn-outline" id="quickRepeatBtn" onclick="repeatCurrentSpokenAudio()" style="font-size:0.85rem;">
+                                        🔊 Repeat Spoken Word
+                                    </button>
+                                    <button class="btn btn-sm btn-outline" onclick="switchAppTab('twoway')" style="font-size:0.85rem; background:rgba(99,102,241,0.2); color:#c7d2fe; border-color:rgba(99,102,241,0.4);">
+                                        Open Animated Sign Player 🎬
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="quickSignImgWrap" style="text-align:center; min-width:180px; max-width:240px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:10px;">
+                                <img id="quickSignImg" src="/static/words/hello.jpg" alt="ISL Sign" style="max-height:190px; max-width:100%; object-fit:contain; border-radius:8px; display:block; margin:0 auto;">
+                                <span id="quickSignCaption" style="display:block; margin-top:6px; font-size:0.75rem; color:#a5b4fc; font-weight:600;">ISL Sign Graphic</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Two-Way Communication Tab -->
+        <div class="tab-content" id="tab-twoway">
+            <div class="twoway-container">
+                <!-- Two-Way Hero Banner -->
+                <div class="card twoway-hero-card" style="margin-bottom: 1.2rem; background: linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.12) 100%); border: 1px solid rgba(99, 102, 241, 0.35);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                        <div>
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <span style="font-size:2rem;">🔄</span>
+                                <div>
+                                    <h2 style="font-size:1.45rem; margin:0; font-family:'Space Grotesk', sans-serif;">Two-Way Communication Bridge</h2>
+                                    <p style="margin:3px 0 0; color:var(--text-secondary); font-size:0.9rem;">
+                                        <strong>Deaf / Mute Person</strong> signs ➔ <strong>Hearing Person</strong> hears audio & reads text &nbsp;|&nbsp; <strong>Hearing Person</strong> speaks ➔ <strong>Deaf Person</strong> sees ISL signs & text!
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <span class="pill" id="twowayStatusPill" style="background:rgba(16,185,129,0.2); color:#6ee7b7; border-color:#10b981; font-weight:700;">🟢 Ready for Speech & Signs</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Two-Way Interactive Grid -->
+                <div class="twoway-grid">
+                    <!-- Left: Hearing Person Station (Voice & Text Input) -->
+                    <div class="card twoway-station hearing-station">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="font-size:1.25rem;">🎙️</span>
+                                <h3 style="margin:0;">Hearing Person (Speak or Type)</h3>
+                            </div>
+                            <span class="station-badge">Voice Input Station</span>
+                        </div>
+
+                        <!-- Voice Record Button with Wave Animation -->
+                        <div class="mic-section">
+                            <button class="mic-btn" id="twowayMicBtn" onclick="toggleSpeechRecognition()">
+                                <div class="mic-icon-circle" id="twowayMicCircle">
+                                    <span class="mic-emoji" id="twowayMicIcon">🎙️</span>
+                                </div>
+                                <div class="mic-text-content">
+                                    <span class="mic-title" id="twowayMicTitle">Click to Speak (Bolo)</span>
+                                    <span class="mic-sub" id="twowayMicSub">Click and speak in English or Hindi</span>
+                                </div>
+                                <div class="sound-wave" id="soundWaveAnim" style="display:none;">
+                                    <span></span><span></span><span></span><span></span><span></span>
+                                </div>
+                            </button>
+                        </div>
+
+                        <!-- Speech Language & Mode Row -->
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin: 0.9rem 0; flex-wrap:wrap; gap:8px;">
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <label style="font-size:0.85rem; color:var(--text-secondary); font-weight:600;">Speech Language:</label>
+                                <select id="speechLangSelect" onchange="changeSpeechLang(this.value)" style="background:rgba(255,255,255,0.08); color:var(--text-primary); border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:0.85rem; font-weight:600; outline:none; cursor:pointer;">
+                                    <option value="en-IN">🇮🇳 English (India)</option>
+                                    <option value="hi-IN">🇮🇳 Hindi (हिन्दी)</option>
+                                    <option value="en-US">🇺🇸 English (US)</option>
+                                </select>
+                            </div>
+                            <label class="auto-speak-toggle" style="margin:0; font-size:0.85rem;">
+                                <input type="checkbox" id="twowayAutoRepeatCheckbox" checked>
+                                <span>🔊 Auto-repeat spoken word</span>
+                            </label>
+                        </div>
+
+                        <!-- Manual Text Input (Fallback / Fast Type) -->
+                        <div class="twoway-input-box">
+                            <input type="text" id="twowayTextInput" placeholder="Type any word or sentence (e.g. Hello, Thank you, Water, Team)..." onkeypress="handleTwoWayInputKey(event)">
+                            <button class="btn btn-primary" onclick="submitTwoWayText()" style="white-space:nowrap; padding:0 1.2rem; font-weight:700;">
+                                <span>Translate to Sign ➔</span>
+                            </button>
+                        </div>
+
+                        <!-- Quick Spoken Phrases -->
+                        <div class="quick-phrases-bar" style="margin-top: 1rem;">
+                            <span class="phrases-label">⚡ Quick Spoken Phrases (1-Click Test):</span>
+                            <div class="phrases-scroll">
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Hello')">👋 Hello</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Everyone')">👥 Everyone</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Today')">📅 Today</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Our')">🤲 Our</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Team')">🤝 Team</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Present')">🎁 Present</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Indian')">🇮🇳 Indian</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Sign')">👉 Sign</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Language')">🗣️ Language</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Translate')">🔄 Translate</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Thank you')">🙏 Thank you</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Water')">💧 Water</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Food')">🍲 Food</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('How are you')">😊 How are you?</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Please help me')">🆘 Help me</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Good morning')">☀️ Good morning</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('I love you')">❤️ Love you</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Deaf Person Visual Station (Sign & Text Display) -->
+                    <div class="card twoway-station deaf-station">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="font-size:1.25rem;">✋</span>
+                                <h3 style="margin:0;">Deaf / Mute View (ISL Sign & Text)</h3>
+                            </div>
+                            <span class="station-badge visual-badge">Visual Sign & Voice Echo</span>
+                        </div>
+
+                        <!-- Spoken Word Display Banner with Repeat Audio Button -->
+                        <div class="speech-output-banner">
+                            <div class="speech-text-wrap">
+                                <span class="speech-label">Spoken Message (Text):</span>
+                                <div class="speech-text" id="twowaySpokenText">"Speak into mic or choose a phrase on the left..."</div>
+                                <div class="speech-hindi-meta" id="twowayHindiMeta" style="display:none;"></div>
+                            </div>
+                            <button class="btn btn-sm btn-accent" id="twowayRepeatAudioBtn" onclick="repeatCurrentSpokenAudio()" style="align-self:center; display:none; white-space:nowrap; font-weight:700;">
+                                🔊 Repeat Spoken Word
+                            </button>
+                        </div>
+
+                        <!-- Sign Display Player Stage -->
+                        <div class="sign-stage-card">
+                            <div class="stage-tabs" id="signStageTabs">
+                                <button class="stage-tab active" id="tabWordSign" onclick="switchSignView('word')">🖼️ ISL Word Sign</button>
+                                <button class="stage-tab" id="tabFingerspell" onclick="switchSignView('fingerspell')">🔤 Animated Fingerspelling (A-Z)</button>
+                            </div>
+
+                            <!-- Word Sign Graphic View -->
+                            <div class="stage-view" id="viewWordSign">
+                                <div class="word-sign-display" id="wordSignDisplay">
+                                    <div class="sign-image-wrapper" id="signImageWrapper">
+                                        <img id="wordSignImg" src="/static/words/hello.jpg" alt="ISL Sign" style="max-height:240px; max-width:100%; object-fit:contain; border-radius:12px; display:block; margin:0 auto;">
+                                    </div>
+                                    <div class="sign-meta-card" id="signMetaCard">
+                                        <div class="sign-title-row">
+                                            <span class="sign-icon" id="signIcon">👋</span>
+                                            <span class="sign-title" id="signTitle">HELLO</span>
+                                            <span class="sign-hindi" id="signHindi">नमस्ते / हेलो</span>
+                                        </div>
+                                        <p class="sign-desc" id="signDesc">Dominant hand raises near forehead/temple with open palm facing forward, waving toward the viewer with a friendly smile.</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Animated Fingerspelling Player View -->
+                            <div class="stage-view" id="viewFingerspell" style="display:none;">
+                                <div class="fingerspell-player">
+                                    <div class="fingerspell-image-wrapper">
+                                        <img id="fsLetterImg" src="/static/dict/h.jpg" alt="Finger spell sign" style="height:210px; object-fit:contain; border-radius:12px; display:block; margin:0 auto;">
+                                        <div class="fs-current-letter" id="fsCurrentLetter">H</div>
+                                    </div>
+
+                                    <!-- Interactive Letter Badges Strip -->
+                                    <div class="fs-letter-strip" id="fsLetterStrip"></div>
+
+                                    <!-- Player Controls Bar -->
+                                    <div class="fs-controls">
+                                        <button class="fs-btn" onclick="prevFingerspellLetter()">⏮️ Prev</button>
+                                        <button class="fs-btn fs-btn-play" id="fsPlayBtn" onclick="toggleFingerspellPlayback()">⏸️ Pause</button>
+                                        <button class="fs-btn" onclick="nextFingerspellLetter()">⏭️ Next</button>
+                                        <button class="fs-btn" onclick="replayFingerspell()">🔁 Replay</button>
+                                        <div class="fs-speed-select">
+                                            <span>Speed:</span>
+                                            <button class="fs-speed-pill" onclick="setFsSpeed(1200)">0.6x</button>
+                                            <button class="fs-speed-pill active" onclick="setFsSpeed(700)">1.0x</button>
+                                            <button class="fs-speed-pill" onclick="setFsSpeed(450)">1.5x</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Sentence Word Chips (when multiple words spoken) -->
+                        <div class="sentence-words-selector" id="sentenceWordsSelector" style="display:none;">
+                            <span style="font-size:0.8rem; color:var(--text-secondary); font-weight:600;">Words in phrase:</span>
+                            <div class="words-chips-row" id="wordsChipsRow"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom: Live Two-Way Conversational Dialogue History (Bilateral Chat) -->
+                <div class="card twoway-chat-card" style="margin-top:1.2rem;">
+                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-size:1.25rem;">💬</span>
+                            <h3 style="margin:0;">Live Conversational Transcript (Signer ↔ Speaker)</h3>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn btn-sm btn-outline" onclick="clearTwoWayChat()">🗑️ Clear Transcript</button>
+                            <button class="btn btn-sm btn-secondary" onclick="exportTwoWayChat()">💾 Download Transcript</button>
+                        </div>
+                    </div>
+                    <div class="twoway-chat-box" id="twowayChatBox">
+                        <div class="twoway-chat-empty" id="twowayChatEmpty">
+                            <span style="font-size:2rem;">🤝</span>
+                            <p style="margin:6px 0 0; color:var(--text-secondary); font-size:0.9rem;">
+                                Start a conversation! The hearing person speaks (or types) on the left, or the deaf person signs into the camera and clicks <strong>"Add to Two-Way Conversation"</strong>.
+                            </p>
                         </div>
                     </div>
                 </div>

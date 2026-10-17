@@ -1742,3 +1742,727 @@ function uploadTaughtBackup(event) {
     };
     reader.readAsText(file);
 }
+
+// ========================================================================
+// ===== TWO-WAY BILATERAL COMMUNICATION ENGINE (VOICE ↔ SIGN) =====
+// ========================================================================
+
+let isTwoWayListening = false;
+let twoWayRecognition = null;
+let activeSpeechLang = 'en-IN';
+let currentSpokenPhrase = "";
+let currentActiveWord = "";
+let currentSentenceWords = [];
+let currentFingerspellLetters = [];
+let currentFsIndex = 0;
+let fsPlaybackInterval = null;
+let fsPlaybackSpeed = 700; // ms per letter
+let isFsPlaying = false;
+let twoWayChatHistory = [];
+
+// Available Dedicated Word Sign Images
+const KNOWN_WORD_IMAGES = {
+    'hello': '/static/words/hello.jpg',
+    'hi': '/static/words/hello.jpg',
+    'hey': '/static/words/hey.jpg',
+    'everyone': '/static/words/everyone.jpg',
+    'everybody': '/static/words/everyone.jpg',
+    'today': '/static/words/today.jpg',
+    'our': '/static/words/our.jpg',
+    'ours': '/static/words/our.jpg',
+    'team': '/static/words/team.jpg',
+    'group': '/static/words/team.jpg',
+    'present': '/static/words/present.jpg',
+    'presentation': '/static/words/present.jpg',
+    'indian': '/static/words/indian.jpg',
+    'india': '/static/words/indian.jpg',
+    'sign': '/static/words/sign.jpg',
+    'signing': '/static/words/sign.jpg',
+    'language': '/static/words/language.jpg',
+    'translate': '/static/words/translate.jpg',
+    'translation': '/static/words/translate.jpg',
+    'translator': '/static/words/translate.jpg',
+    'thank you': '/static/words/thank_you.jpg',
+    'thankyou': '/static/words/thank_you.jpg',
+    'thanks': '/static/words/thank_you.jpg',
+    'water': '/static/words/water.jpg',
+    'drink': '/static/words/water.jpg',
+    'food': '/static/words/food.jpg',
+    'eat': '/static/words/food.jpg',
+    'eating': '/static/words/food.jpg',
+    'please': '/static/words/please.jpg',
+    'help': '/static/words/help.jpg',
+    'help me': '/static/words/help.jpg'
+};
+
+// Initialize Speech Recognition
+function getSpeechRecognitionInstance() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return null;
+    try {
+        const rec = new SpeechRec();
+        rec.continuous = false;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        rec.lang = activeSpeechLang;
+        return rec;
+    } catch (e) {
+        console.warn("SpeechRecognition init notice:", e);
+        return null;
+    }
+}
+
+window.changeSpeechLang = function(langCode) {
+    activeSpeechLang = langCode || 'en-IN';
+    if (twoWayRecognition && isTwoWayListening) {
+        twoWayRecognition.stop();
+        setTimeout(() => startTwoWayListening(), 300);
+    }
+};
+
+window.toggleSpeechRecognition = function() {
+    if (isTwoWayListening) {
+        stopTwoWayListening();
+    } else {
+        startTwoWayListening();
+    }
+};
+
+window.toggleQuickSpeechRecognition = function() {
+    if (isTwoWayListening) {
+        stopTwoWayListening();
+    } else {
+        startTwoWayListening();
+    }
+};
+
+function startTwoWayListening() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+        alert("Microphone speech recognition is supported in Google Chrome, Microsoft Edge, Safari, and Android browsers. You can also type directly in the text box!");
+        return;
+    }
+
+    try {
+        if (twoWayRecognition) {
+            try { twoWayRecognition.abort(); } catch (e) {}
+        }
+        twoWayRecognition = getSpeechRecognitionInstance();
+        if (!twoWayRecognition) return;
+
+        twoWayRecognition.onstart = function() {
+            isTwoWayListening = true;
+            updateMicUI(true);
+        };
+
+        twoWayRecognition.onresult = function(event) {
+            let interimTranscript = '';
+            let finalTranscript = '';
+
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript;
+                } else {
+                    interimTranscript += event.results[i][0].transcript;
+                }
+            }
+
+            const spoken = (finalTranscript || interimTranscript).trim();
+            if (spoken) {
+                const spokenTextEl = document.getElementById('twowaySpokenText');
+                if (spokenTextEl) spokenTextEl.textContent = `"${spoken}"`;
+                
+                const quickSpokenEl = document.getElementById('quickSpokenWord');
+                if (quickSpokenEl) quickSpokenEl.textContent = spoken.toUpperCase();
+            }
+
+            if (finalTranscript.trim()) {
+                processSpokenMessage(finalTranscript.trim(), 'voice');
+            }
+        };
+
+        twoWayRecognition.onerror = function(event) {
+            console.warn("Speech recognition notice:", event.error);
+            isTwoWayListening = false;
+            updateMicUI(false);
+            if (event.error === 'not-allowed') {
+                alert("Microphone permission was denied. Please allow microphone access in your browser address bar.");
+            }
+        };
+
+        twoWayRecognition.onend = function() {
+            isTwoWayListening = false;
+            updateMicUI(false);
+        };
+
+        twoWayRecognition.start();
+    } catch (err) {
+        console.warn("Error starting speech recognition:", err);
+        isTwoWayListening = false;
+        updateMicUI(false);
+    }
+}
+
+function stopTwoWayListening() {
+    if (twoWayRecognition) {
+        try { twoWayRecognition.stop(); } catch (e) {}
+    }
+    isTwoWayListening = false;
+    updateMicUI(false);
+}
+
+function updateMicUI(listening) {
+    const micBtn = document.getElementById('twowayMicBtn');
+    const micTitle = document.getElementById('twowayMicTitle');
+    const micSub = document.getElementById('twowayMicSub');
+    const waveAnim = document.getElementById('soundWaveAnim');
+    const quickMicBtn = document.getElementById('quickMicBtn');
+    const quickMicText = document.getElementById('quickMicText');
+
+    if (listening) {
+        if (micBtn) micBtn.classList.add('listening');
+        if (micTitle) micTitle.textContent = 'Listening... Speak Now!';
+        if (micSub) micSub.textContent = 'Speaking detected. Finish sentence to see signs.';
+        if (waveAnim) waveAnim.style.display = 'flex';
+        
+        if (quickMicBtn) {
+            quickMicBtn.style.background = 'linear-gradient(135deg, #ef4444, #f97316)';
+            quickMicBtn.classList.add('listening');
+        }
+        if (quickMicText) quickMicText.textContent = 'Listening... Speak!';
+    } else {
+        if (micBtn) micBtn.classList.remove('listening');
+        if (micTitle) micTitle.textContent = 'Click to Speak (Bolo)';
+        if (micSub) micSub.textContent = 'Click and speak in English or Hindi';
+        if (waveAnim) waveAnim.style.display = 'none';
+
+        if (quickMicBtn) {
+            quickMicBtn.style.background = 'linear-gradient(135deg, #4f46e5, #06b6d4)';
+            quickMicBtn.classList.remove('listening');
+        }
+        if (quickMicText) quickMicText.textContent = 'Click to Speak (Bolo)';
+    }
+}
+
+// Handle Spoken / Typed Message Processing
+window.processSpokenMessage = function(rawText, source = 'voice') {
+    if (!rawText || !rawText.trim()) return;
+    const cleanText = rawText.trim();
+    currentSpokenPhrase = cleanText;
+
+    // 1. Repeat spoken word out loud using TTS (Audio Echo)
+    const autoRepeat = document.getElementById('twowayAutoRepeatCheckbox');
+    if (!autoRepeat || autoRepeat.checked) {
+        speakWord(cleanText);
+    }
+
+    // 2. Update Spoken Text Banner
+    const spokenTextEl = document.getElementById('twowaySpokenText');
+    if (spokenTextEl) spokenTextEl.textContent = `"${cleanText}"`;
+    
+    const repeatAudioBtn = document.getElementById('twowayRepeatAudioBtn');
+    if (repeatAudioBtn) repeatAudioBtn.style.display = 'inline-block';
+
+    // 3. Extract Words
+    const words = cleanText.split(/\s+/).map(w => w.replace(/[^a-zA-Z0-9']/g, '')).filter(w => w.length > 0);
+    currentSentenceWords = words;
+
+    // 4. Match against Known ISL Words
+    let matchedWordObj = null;
+    let matchedKey = null;
+
+    // Check full phrase first (e.g. "thank you", "help me")
+    const fullNormalized = cleanText.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    if (KNOWN_WORD_IMAGES[fullNormalized]) {
+        matchedKey = fullNormalized;
+    } else {
+        // Check individual words
+        for (const w of words) {
+            const wLower = w.toLowerCase();
+            if (KNOWN_WORD_IMAGES[wLower]) {
+                matchedKey = wLower;
+                break;
+            }
+        }
+    }
+
+    // Lookup in DAILY_ISL_WORDS
+    if (matchedKey) {
+        matchedWordObj = DAILY_ISL_WORDS.find(item => {
+            const iWord = item.word.toLowerCase();
+            return iWord === matchedKey || iWord.includes(matchedKey) || matchedKey.includes(iWord);
+        });
+    }
+    if (!matchedWordObj && words.length > 0) {
+        const firstLower = words[0].toLowerCase();
+        matchedWordObj = DAILY_ISL_WORDS.find(item => item.word.toLowerCase().includes(firstLower));
+    }
+
+    currentActiveWord = matchedKey || (words[0] ? words[0].toLowerCase() : cleanText.toLowerCase());
+
+    // 5. Update Word Sign Visual Card
+    updateWordSignDisplay(matchedKey, matchedWordObj, currentActiveWord);
+
+    // 6. Update Fingerspelling Player
+    setupFingerspellingPlayer(currentActiveWord || words[0] || 'hello');
+
+    // 7. Update Multi-word selector chips if sentence has > 1 word
+    updateSentenceWordChips(words, currentActiveWord);
+
+    // 8. Update Quick Card on Translator Tab
+    updateQuickTwoWayResult(cleanText, matchedKey, matchedWordObj);
+
+    // 9. Add entry to Two-Way Chat Transcript
+    addTwoWayChatMessage('speaker', cleanText, currentActiveWord);
+};
+
+function updateWordSignDisplay(matchedKey, matchedWordObj, fallbackWord) {
+    const wordSignImg = document.getElementById('wordSignImg');
+    const signTitle = document.getElementById('signTitle');
+    const signHindi = document.getElementById('signHindi');
+    const signDesc = document.getElementById('signDesc');
+    const signIcon = document.getElementById('signIcon');
+    const twowayHindiMeta = document.getElementById('twowayHindiMeta');
+
+    const displayWord = (matchedWordObj ? matchedWordObj.word : (matchedKey || fallbackWord)).toUpperCase();
+    const hindiText = matchedWordObj ? matchedWordObj.hindi : "";
+    const descText = matchedWordObj ? matchedWordObj.gesture : `Hand sign spelled out using standard Indian Sign Language (ISL) fingerspelling.`;
+    const iconText = matchedWordObj ? matchedWordObj.icon : "✋";
+
+    if (signTitle) signTitle.textContent = displayWord;
+    if (signHindi) {
+        signHindi.textContent = hindiText;
+        signHindi.style.display = hindiText ? 'inline-block' : 'none';
+    }
+    if (signDesc) signDesc.textContent = descText;
+    if (signIcon) signIcon.textContent = iconText;
+
+    if (twowayHindiMeta) {
+        if (hindiText) {
+            twowayHindiMeta.textContent = `Hindi: ${hindiText}`;
+            twowayHindiMeta.style.display = 'block';
+        } else {
+            twowayHindiMeta.style.display = 'none';
+        }
+    }
+
+    // Set Image: Dedicated word crop or first letter fingerspell
+    if (wordSignImg) {
+        const imagePath = KNOWN_WORD_IMAGES[matchedKey] || (KNOWN_WORD_IMAGES[fallbackWord.toLowerCase()]);
+        if (imagePath) {
+            wordSignImg.src = imagePath;
+            wordSignImg.style.maxHeight = '240px';
+        } else {
+            // Use first letter fingerspelling image as fallback graphic
+            const firstChar = fallbackWord.charAt(0).toLowerCase();
+            if (firstChar >= 'a' && firstChar <= 'z') {
+                wordSignImg.src = `/static/dict/${firstChar}.jpg`;
+            } else {
+                wordSignImg.src = `/static/words/hello.jpg`;
+            }
+        }
+    }
+}
+
+// Fingerspelling Player Logic
+function setupFingerspellingPlayer(word) {
+    const cleanWord = (word || '').toUpperCase().replace(/[^A-Z]/g, '');
+    currentFingerspellLetters = cleanWord.split('');
+    if (currentFingerspellLetters.length === 0) currentFingerspellLetters = ['H', 'E', 'L', 'L', 'O'];
+    
+    currentFsIndex = 0;
+    renderFingerspellStrip();
+    displayFingerspellLetter(0);
+    startFingerspellPlayback();
+}
+
+function renderFingerspellStrip() {
+    const strip = document.getElementById('fsLetterStrip');
+    if (!strip) return;
+    strip.innerHTML = '';
+
+    currentFingerspellLetters.forEach((char, idx) => {
+        const chip = document.createElement('div');
+        chip.className = `fs-chip ${idx === currentFsIndex ? 'active' : ''}`;
+        chip.textContent = char;
+        chip.onclick = () => jumpToFingerspellLetter(idx);
+        strip.appendChild(chip);
+    });
+}
+
+function displayFingerspellLetter(index) {
+    if (index < 0 || index >= currentFingerspellLetters.length) return;
+    currentFsIndex = index;
+
+    const char = currentFingerspellLetters[index];
+    const imgEl = document.getElementById('fsLetterImg');
+    const letterBadge = document.getElementById('fsCurrentLetter');
+
+    if (imgEl) {
+        imgEl.src = `/static/dict/${char.toLowerCase()}.jpg`;
+        imgEl.onerror = () => { imgEl.src = '/static/dict/a.jpg'; };
+    }
+    if (letterBadge) {
+        letterBadge.textContent = char;
+    }
+
+    // Update active chip
+    const chips = document.querySelectorAll('.fs-chip');
+    chips.forEach((c, i) => {
+        if (i === index) c.classList.add('active');
+        else c.classList.remove('active');
+    });
+}
+
+window.nextFingerspellLetter = function() {
+    if (currentFingerspellLetters.length === 0) return;
+    let nextIdx = (currentFsIndex + 1) % currentFingerspellLetters.length;
+    displayFingerspellLetter(nextIdx);
+};
+
+window.prevFingerspellLetter = function() {
+    if (currentFingerspellLetters.length === 0) return;
+    let prevIdx = (currentFsIndex - 1 + currentFingerspellLetters.length) % currentFingerspellLetters.length;
+    displayFingerspellLetter(prevIdx);
+};
+
+window.jumpToFingerspellLetter = function(idx) {
+    pauseFingerspell();
+    displayFingerspellLetter(idx);
+};
+
+function startFingerspellPlayback() {
+    if (fsPlaybackInterval) clearInterval(fsPlaybackInterval);
+    isFsPlaying = true;
+    updateFsPlayBtn(true);
+
+    fsPlaybackInterval = setInterval(() => {
+        if (currentFingerspellLetters.length <= 1) return;
+        let nextIdx = (currentFsIndex + 1) % currentFingerspellLetters.length;
+        displayFingerspellLetter(nextIdx);
+    }, fsPlaybackSpeed);
+}
+
+function pauseFingerspell() {
+    if (fsPlaybackInterval) {
+        clearInterval(fsPlaybackInterval);
+        fsPlaybackInterval = null;
+    }
+    isFsPlaying = false;
+    updateFsPlayBtn(false);
+}
+
+window.toggleFingerspellPlayback = function() {
+    if (isFsPlaying) {
+        pauseFingerspell();
+    } else {
+        startFingerspellPlayback();
+    }
+};
+
+window.replayFingerspell = function() {
+    displayFingerspellLetter(0);
+    startFingerspellPlayback();
+};
+
+window.setFsSpeed = function(speedMs) {
+    fsPlaybackSpeed = speedMs;
+    document.querySelectorAll('.fs-speed-pill').forEach(p => p.classList.remove('active'));
+    if (event && event.target) event.target.classList.add('active');
+    if (isFsPlaying) {
+        startFingerspellPlayback();
+    }
+};
+
+function updateFsPlayBtn(playing) {
+    const playBtn = document.getElementById('fsPlayBtn');
+    if (playBtn) {
+        playBtn.innerHTML = playing ? '⏸️ Pause' : '▶️ Play';
+    }
+}
+
+// Switch between Word Sign view and Fingerspelling view
+window.switchSignView = function(viewType) {
+    const wordTab = document.getElementById('tabWordSign');
+    const fsTab = document.getElementById('tabFingerspell');
+    const wordView = document.getElementById('viewWordSign');
+    const fsView = document.getElementById('viewFingerspell');
+
+    if (viewType === 'word') {
+        if (wordTab) wordTab.classList.add('active');
+        if (fsTab) fsTab.classList.remove('active');
+        if (wordView) wordView.style.display = 'block';
+        if (fsView) fsView.style.display = 'none';
+        pauseFingerspell();
+    } else {
+        if (fsTab) fsTab.classList.add('active');
+        if (wordTab) wordTab.classList.remove('active');
+        if (fsView) fsView.style.display = 'block';
+        if (wordView) wordView.style.display = 'none';
+        startFingerspellPlayback();
+    }
+};
+
+// Sentence Words Selector Chips
+function updateSentenceWordChips(words, activeWord) {
+    const container = document.getElementById('sentenceWordsSelector');
+    const chipsRow = document.getElementById('wordsChipsRow');
+    if (!container || !chipsRow) return;
+
+    if (!words || words.length <= 1) {
+        container.style.display = 'none';
+        return;
+    }
+
+    container.style.display = 'block';
+    chipsRow.innerHTML = '';
+
+    words.forEach(w => {
+        const chip = document.createElement('button');
+        chip.className = `word-selector-chip ${w.toLowerCase() === activeWord.toLowerCase() ? 'active' : ''}`;
+        chip.textContent = w;
+        chip.onclick = () => {
+            selectSentenceWord(w);
+        };
+        chipsRow.appendChild(chip);
+    });
+}
+
+function selectSentenceWord(word) {
+    const wLower = word.toLowerCase();
+    currentActiveWord = wLower;
+
+    let matchedWordObj = DAILY_ISL_WORDS.find(item => {
+        const iWord = item.word.toLowerCase();
+        return iWord === wLower || iWord.includes(wLower);
+    });
+
+    updateWordSignDisplay(wLower, matchedWordObj, wLower);
+    setupFingerspellingPlayer(wLower);
+
+    document.querySelectorAll('.word-selector-chip').forEach(c => {
+        if (c.textContent.toLowerCase() === wLower) c.classList.add('active');
+        else c.classList.remove('active');
+    });
+
+    // Speak selected word
+    speakWord(word);
+}
+
+// Repeat Current Spoken Word Audio
+window.repeatCurrentSpokenAudio = function() {
+    if (currentSpokenPhrase) {
+        speakWord(currentSpokenPhrase);
+    }
+};
+
+// Handle Manual Inputs & Quick Phrases
+window.handleVoicePhrase = function(phrase) {
+    processSpokenMessage(phrase, 'button');
+};
+
+window.submitTwoWayText = function() {
+    const input = document.getElementById('twowayTextInput');
+    if (!input || !input.value.trim()) return;
+    processSpokenMessage(input.value.trim(), 'text');
+    input.value = '';
+};
+
+window.handleTwoWayInputKey = function(e) {
+    if (e.key === 'Enter') {
+        submitTwoWayText();
+    }
+};
+
+window.submitQuickTwoWayText = function() {
+    const input = document.getElementById('quickTextInput');
+    if (!input || !input.value.trim()) return;
+    processSpokenMessage(input.value.trim(), 'text');
+    input.value = '';
+};
+
+window.handleQuickTwoWayKey = function(e) {
+    if (e.key === 'Enter') {
+        submitQuickTwoWayText();
+    }
+};
+
+// Update Quick Card on Translator Page
+function updateQuickTwoWayResult(phrase, matchedKey, matchedWordObj) {
+    const card = document.getElementById('quickResultCard');
+    const spokenWordEl = document.getElementById('quickSpokenWord');
+    const hindiBadge = document.getElementById('quickHindiBadge');
+    const descEl = document.getElementById('quickGestureDesc');
+    const signImg = document.getElementById('quickSignImg');
+
+    if (!card) return;
+    card.style.display = 'block';
+
+    if (spokenWordEl) spokenWordEl.textContent = phrase.toUpperCase();
+
+    const hindiText = matchedWordObj ? matchedWordObj.hindi : "";
+    if (hindiBadge) {
+        if (hindiText) {
+            hindiBadge.textContent = hindiText;
+            hindiBadge.style.display = 'inline-block';
+        } else {
+            hindiBadge.style.display = 'none';
+        }
+    }
+
+    if (descEl) {
+        descEl.textContent = matchedWordObj ? matchedWordObj.gesture : `Spelled out with Indian Sign Language (ISL) hand signs.`;
+    }
+
+    if (signImg) {
+        const imgPath = KNOWN_WORD_IMAGES[matchedKey] || (matchedKey && `/static/words/${matchedKey}.jpg`);
+        if (imgPath) {
+            signImg.src = imgPath;
+        } else {
+            const first = phrase.trim().charAt(0).toLowerCase();
+            signImg.src = `/static/dict/${first}.jpg`;
+        }
+    }
+}
+
+// Send Signed Sentence from Live Camera to Two-Way Chat
+window.sendSentenceToTwoWay = function() {
+    const textToLog = (accumulatedText || '').trim();
+    if (!textToLog) {
+        alert("Your sentence is empty! Sign in front of the camera first, or click a quick phrase.");
+        return;
+    }
+
+    // Add to chat as Signer
+    addTwoWayChatMessage('signer', textToLog);
+
+    // Speak aloud for hearing person
+    speakWord(textToLog);
+
+    // Show visual confirmation
+    const btn = document.getElementById('sendToTwoWayBtn');
+    if (btn) {
+        const orig = btn.innerHTML;
+        btn.innerHTML = '✅ Added to Two-Way Chat & Spoken aloud!';
+        btn.style.borderColor = '#10b981';
+        btn.style.color = '#6ee7b7';
+        setTimeout(() => {
+            btn.innerHTML = orig;
+            btn.style.borderColor = 'rgba(99,102,241,0.5)';
+            btn.style.color = '#c7d2fe';
+        }, 1800);
+    }
+};
+
+// Two-Way Conversational Dialogue History (Chat Box)
+function addTwoWayChatMessage(sender, text, word = '') {
+    const entry = {
+        sender: sender, // 'signer' (deaf user) or 'speaker' (hearing user)
+        text: text,
+        word: word,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    twoWayChatHistory.push(entry);
+
+    try {
+        localStorage.setItem('isl_twoway_history', JSON.stringify(twoWayChatHistory.slice(-30)));
+    } catch (e) {}
+
+    renderTwoWayChat();
+}
+
+function renderTwoWayChat() {
+    const chatBox = document.getElementById('twowayChatBox');
+    if (!chatBox) return;
+
+    if (twoWayChatHistory.length === 0) {
+        chatBox.innerHTML = `
+            <div class="twoway-chat-empty" id="twowayChatEmpty">
+                <span style="font-size:2rem;">🤝</span>
+                <p style="margin:6px 0 0; color:var(--text-secondary); font-size:0.9rem;">
+                    Start a conversation! The hearing person speaks (or types) on the left, or the deaf person signs into the camera and clicks <strong>"Add to Two-Way Conversation"</strong>.
+                </p>
+            </div>
+        `;
+        return;
+    }
+
+    chatBox.innerHTML = '';
+    twoWayChatHistory.forEach(item => {
+        const isSigner = item.sender === 'signer';
+        const row = document.createElement('div');
+        row.className = `chat-row ${isSigner ? 'signer' : 'speaker'}`;
+
+        const bubble = document.createElement('div');
+        bubble.className = `chat-bubble ${isSigner ? 'signer' : 'speaker'}`;
+
+        bubble.innerHTML = `
+            <div class="chat-meta">
+                <span>${isSigner ? '✋ Signer (Deaf / Mute)' : '🎙️ Speaker (Hearing Person)'}</span>
+                <span>${item.time}</span>
+            </div>
+            <div class="chat-text">${escapeHtml(item.text)}</div>
+            ${!isSigner ? `<button class="chat-view-sign-btn" onclick="processSpokenMessage('${escapeAttr(item.text)}', 'chat')">👁️ View Sign & Replay</button>` : ''}
+        `;
+
+        row.appendChild(bubble);
+        chatBox.appendChild(row);
+    });
+
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+window.clearTwoWayChat = function() {
+    if (confirm("Clear conversational transcript?")) {
+        twoWayChatHistory = [];
+        try { localStorage.removeItem('isl_twoway_history'); } catch (e) {}
+        renderTwoWayChat();
+    }
+};
+
+window.exportTwoWayChat = function() {
+    if (twoWayChatHistory.length === 0) {
+        alert("Transcript is empty!");
+        return;
+    }
+    let transcriptText = "=== INDIAN SIGN LANGUAGE TWO-WAY CONVERSATION TRANSCRIPT ===\n";
+    transcriptText += `Date: ${new Date().toLocaleString()}\n\n`;
+
+    twoWayChatHistory.forEach(item => {
+        const role = item.sender === 'signer' ? 'SIGNER (Deaf)' : 'SPEAKER (Hearing)';
+        transcriptText += `[${item.time}] ${role}: ${item.text}\n`;
+    });
+
+    const blob = new Blob([transcriptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ISL_TwoWay_Transcript_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+};
+
+function escapeHtml(str) {
+    return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function escapeAttr(str) {
+    return (str || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+// Restore chat history on boot
+try {
+    const saved = localStorage.getItem('isl_twoway_history');
+    if (saved) {
+        twoWayChatHistory = JSON.parse(saved);
+        setTimeout(renderTwoWayChat, 500);
+    }
+} catch (e) {}
+
+// Setup initial sample word display on load
+setTimeout(() => {
+    if (!currentSpokenPhrase) {
+        setupFingerspellingPlayer('hello');
+    }
+}, 800);
+
