@@ -488,7 +488,7 @@ async function captureAndPredict() {
 function updateUI(data) {
     if (data.error) return;
 
-    // Instantly clear ghost structure if no hand detected
+    // Instantly clear ghost structure if no valid hand detected
     const taughtBadgeEl = document.getElementById('taughtBadge');
     if (!data.hand_detected || data.letter === '?') {
         currentLetterEl.textContent = '?';
@@ -499,7 +499,12 @@ function updateUI(data) {
         confidenceBar.style.width = '0%';
         stableLetter = "";
         stableCount = 0;
-        autoTypeStatus.textContent = 'Hold steady to type...';
+        lastAddedLetter = "";
+        if (pauseSpeechTimer) {
+            clearTimeout(pauseSpeechTimer);
+            pauseSpeechTimer = null;
+        }
+        autoTypeStatus.textContent = 'Position hand clearly in camera to sign...';
         autoTypeStatus.style.color = 'var(--text-muted)';
         drawLandmarks([]);
         return;
@@ -529,10 +534,10 @@ function updateUI(data) {
     confidenceEl.textContent = conf;
     confidenceBar.style.width = `${conf}%`;
 
-    if (conf >= 60) {
+    if (conf >= 65) {
         confidenceBar.style.background = 'var(--accent-green)';
         currentLetterEl.style.color = 'var(--accent-green)';
-    } else if (conf >= 30) {
+    } else if (conf >= 40) {
         confidenceBar.style.background = 'var(--accent-blue)';
         currentLetterEl.style.color = 'var(--accent-blue)';
     } else {
@@ -542,10 +547,10 @@ function updateUI(data) {
 
     drawLandmarks(data.landmarks);
 
-    // Smart Auto-Type: Fast (<0.6s) with robust debouncing to eliminate random false triggers
+    // Smart Auto-Type: Strict debouncing (requires deliberate, steady sign hold to eliminate random background noise)
     const isWord = displaySign.length > 1;
-    const requiredConf = isWord ? 62 : 52;
-    const targetFrames = isWord ? 5 : 3;
+    const requiredConf = isWord ? 68 : 62;
+    const targetFrames = isWord ? 8 : 6;
 
     if (conf >= requiredConf) {
         let signKey = displaySign;
@@ -2389,7 +2394,7 @@ window.setLanguageMode = function(langCode) {
     const sel = document.getElementById('speechLangSelect');
     if (sel) sel.value = activeSpeechLang;
 
-    // Update pill buttons UI
+    // Update Two-Way tab pill buttons UI
     const pillEnIN = document.getElementById('langPillEnIN');
     const pillHiIN = document.getElementById('langPillHiIN');
     const pillEnUS = document.getElementById('langPillEnUS');
@@ -2420,6 +2425,27 @@ window.setLanguageMode = function(langCode) {
     }
     if (badge) badge.textContent = badgeText;
 
+    // Update Quick Bar pills on Tab 1
+    const qPillEn = document.getElementById('quickLangEn');
+    const qPillHi = document.getElementById('quickLangHi');
+    if (qPillEn && qPillHi) {
+        if (langCode === 'hi-IN') {
+            qPillHi.style.background = 'rgba(99,102,241,0.3)';
+            qPillHi.style.color = '#c7d2fe';
+            qPillHi.style.borderColor = 'rgba(99,102,241,0.5)';
+            qPillEn.style.background = 'rgba(255,255,255,0.06)';
+            qPillEn.style.color = 'var(--text-secondary)';
+            qPillEn.style.borderColor = 'var(--border)';
+        } else {
+            qPillEn.style.background = 'rgba(99,102,241,0.3)';
+            qPillEn.style.color = '#c7d2fe';
+            qPillEn.style.borderColor = 'rgba(99,102,241,0.5)';
+            qPillHi.style.background = 'rgba(255,255,255,0.06)';
+            qPillHi.style.color = 'var(--text-secondary)';
+            qPillHi.style.borderColor = 'var(--border)';
+        }
+    }
+
     const micSub = document.getElementById('twowayMicSub');
     if (micSub && !isTwoWayListening) {
         if (langCode === 'hi-IN') {
@@ -2434,7 +2460,7 @@ window.setLanguageMode = function(langCode) {
     // If currently listening, seamlessly restart recognition with the new language
     if (twoWayRecognition && isTwoWayListening) {
         try { twoWayRecognition.abort(); } catch (e) {}
-        setTimeout(() => startTwoWayListening(), 250);
+        setTimeout(() => startTwoWayListening(), 200);
     }
 };
 
@@ -2476,19 +2502,101 @@ window.toggleQuickSpeechRecognition = function() {
     }
 };
 
+let activeMicAudioStream = null;
+let activeAudioCtx = null;
+let activeAudioAnalyser = null;
+let activeAudioAnimFrame = null;
+
 async function startTwoWayListening() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const micSub = document.getElementById('twowayMicSub');
     const meterValue = document.getElementById('audioMeterValue');
     const meterFill = document.getElementById('audioMeterFill');
+    const quickStatus = document.getElementById('quickMicStatusPill');
 
     if (!SpeechRec) {
-        if (micSub) micSub.textContent = '⚠️ Speech Recognition requires Google Chrome, Microsoft Edge, or Safari.';
+        if (micSub) micSub.textContent = '⚠️ Speech Recognition requires Google Chrome, Edge, or Safari.';
         if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Speech API not supported in this browser. Please open in Google Chrome or Edge.</span>';
+        if (quickStatus) {
+            quickStatus.style.display = 'inline-block';
+            quickStatus.textContent = '⚠️ Speech API requires Chrome/Edge';
+        }
         alert("Speech Recognition requires Google Chrome, Microsoft Edge, or Safari.\n\nYou can also type any word/sentence below or click the quick phrase buttons!");
         return;
     }
 
+    // 1. Explicitly prompt user for physical microphone access & start live audio decibel meter
+    try {
+        if (!activeMicAudioStream) {
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                activeMicAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            }
+        }
+    } catch (permErr) {
+        console.warn("Microphone hardware access notice:", permErr);
+        isTwoWayListening = false;
+        updateMicUI(false);
+        if (meterValue) {
+            meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Microphone permission denied. Click lock/mic icon in browser address bar to Allow.</span>';
+        }
+        if (quickStatus) {
+            quickStatus.style.display = 'inline-block';
+            quickStatus.textContent = '⚠️ Mic permission denied. Allow in address bar';
+        }
+        alert("Microphone permission was not allowed.\n\nPlease click the lock or camera icon in your browser address bar and set Microphone to 'Allow', then click Speak again.");
+        return;
+    }
+
+    // 2. Setup real-time Web Audio Analyser for live visual feedback
+    if (activeMicAudioStream) {
+        try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+                if (!activeAudioCtx || activeAudioCtx.state === 'closed') {
+                    activeAudioCtx = new AudioContextClass();
+                }
+                if (activeAudioCtx.state === 'suspended') {
+                    await activeAudioCtx.resume();
+                }
+                const source = activeAudioCtx.createMediaStreamSource(activeMicAudioStream);
+                activeAudioAnalyser = activeAudioCtx.createAnalyser();
+                activeAudioAnalyser.fftSize = 256;
+                source.connect(activeAudioAnalyser);
+
+                const dataArray = new Uint8Array(activeAudioAnalyser.frequencyBinCount);
+                const waveAnim = document.getElementById('soundWaveAnim');
+
+                function renderLiveMicMeter() {
+                    if (!isTwoWayListening) return;
+                    activeAudioAnalyser.getByteFrequencyData(dataArray);
+                    let sum = 0;
+                    for (let i = 0; i < dataArray.length; i++) {
+                        sum += dataArray[i];
+                    }
+                    const avg = sum / dataArray.length;
+                    const pct = Math.min(100, Math.round((avg / 64) * 100));
+                    const fill = document.getElementById('audioMeterFill');
+                    if (fill) {
+                        fill.style.width = Math.max(12, pct) + '%';
+                        if (pct > 22) {
+                            fill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
+                            if (waveAnim) waveAnim.style.display = 'flex';
+                        } else {
+                            fill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
+                            if (waveAnim) waveAnim.style.display = 'none';
+                        }
+                    }
+                    activeAudioAnimFrame = requestAnimationFrame(renderLiveMicMeter);
+                }
+                if (activeAudioAnimFrame) cancelAnimationFrame(activeAudioAnimFrame);
+                renderLiveMicMeter();
+            }
+        } catch (audioErr) {
+            console.warn("Live audio meter init notice:", audioErr);
+        }
+    }
+
+    // 3. Initialize SpeechRecognition engine
     try {
         if (twoWayRecognition) {
             try {
@@ -2524,9 +2632,7 @@ async function startTwoWayListening() {
         twoWayRecognition.onstart = function() {
             isTwoWayListening = true;
             updateMicUI(true);
-            const mFill = document.getElementById('audioMeterFill');
             const mVal = document.getElementById('audioMeterValue');
-            if (mFill) mFill.style.width = '25%';
             if (mVal) {
                 const label = activeSpeechLang === 'hi-IN' ? 'हिन्दी में बोलिए...' : 'Listening in English/Hinglish...';
                 mVal.innerHTML = `🟢 <strong style="color:#6ee7b7;">Listening now!</strong> ${label}`;
@@ -2534,55 +2640,32 @@ async function startTwoWayListening() {
         };
 
         twoWayRecognition.onaudiostart = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            const meterValue = document.getElementById('audioMeterValue');
-            if (meterFill) meterFill.style.width = '35%';
-            if (meterValue) meterValue.textContent = '👂 Audio hardware capturing... Speak into your mic!';
+            const mVal = document.getElementById('audioMeterValue');
+            if (mVal) mVal.textContent = '👂 Hardware audio capturing... Speak into your mic!';
         };
 
         twoWayRecognition.onsoundstart = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            const meterValue = document.getElementById('audioMeterValue');
-            const waveAnim = document.getElementById('soundWaveAnim');
-            if (meterFill) {
-                meterFill.style.width = '65%';
-                meterFill.style.background = 'linear-gradient(90deg, #10b981, #06b6d4)';
-            }
-            if (meterValue) {
-                meterValue.innerHTML = `🔊 <strong style="color:#6ee7b7;">Sound detected!</strong> Listening...`;
-            }
-            if (waveAnim) waveAnim.style.display = 'flex';
+            const mVal = document.getElementById('audioMeterValue');
+            if (mVal) mVal.innerHTML = `🔊 <strong style="color:#6ee7b7;">Sound detected!</strong> Listening...`;
         };
 
         twoWayRecognition.onspeechstart = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            const meterValue = document.getElementById('audioMeterValue');
-            const waveAnim = document.getElementById('soundWaveAnim');
-            if (meterFill) {
-                meterFill.style.width = '95%';
-                meterFill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
-            }
-            if (meterValue) {
-                meterValue.innerHTML = `🎙️ <strong style="color:#6ee7b7;">Hearing speech!</strong> (बोलते रहिए...)`;
-            }
-            if (waveAnim) waveAnim.style.display = 'flex';
+            const mVal = document.getElementById('audioMeterValue');
+            if (mVal) mVal.innerHTML = `🎙️ <strong style="color:#6ee7b7;">Hearing speech!</strong> (बोलते रहिए...)`;
         };
 
         twoWayRecognition.onspeechend = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            const meterValue = document.getElementById('audioMeterValue');
-            if (meterFill) meterFill.style.width = '40%';
-            if (meterValue) meterValue.textContent = '⏳ Processing words...';
-        };
-
-        twoWayRecognition.onsoundend = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            const waveAnim = document.getElementById('soundWaveAnim');
-            if (meterFill) meterFill.style.width = '15%';
-            if (waveAnim) waveAnim.style.display = 'none';
+            const mVal = document.getElementById('audioMeterValue');
+            if (mVal) mVal.textContent = '⏳ Processing words...';
         };
 
         twoWayRecognition.onresult = function(event) {
+            // Echo cancellation shield: ignore any sound captured while computer is speaking or within 1.5s of speech
+            if (isSystemSpeaking || (Date.now() - lastSystemSpokenTime < 1500)) {
+                console.log("[Mic Shield] Discarded mic audio during computer speech echo.");
+                return;
+            }
+
             let interimTranscript = '';
             let finalTranscript = '';
 
@@ -2597,34 +2680,23 @@ async function startTwoWayListening() {
             const liveSpoken = (interimTranscript || finalTranscript).trim();
             if (!liveSpoken) return;
 
-            // Acoustic echo shield: only discard if recognized words match what computer just spoke within 2.5s
-            const now = Date.now();
-            const normalizedSpoken = liveSpoken.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
-            if (now - lastSystemSpokenTime < 2500 && lastSystemSpokenPhrase) {
-                const normalizedSystem = lastSystemSpokenPhrase.replace(/[^\p{L}\p{N} ]/gu, '').trim();
-                if (normalizedSpoken === normalizedSystem || (normalizedSystem && normalizedSpoken.includes(normalizedSystem))) {
-                    console.log("[Mic Shield] Discarded computer speaker echo:", liveSpoken);
-                    return;
-                }
-            }
-
             const spokenTextEl = document.getElementById('twowaySpokenText');
             if (spokenTextEl) spokenTextEl.textContent = `"${liveSpoken}"`;
             
             const quickSpokenEl = document.getElementById('quickSpokenWord');
             if (quickSpokenEl) quickSpokenEl.textContent = liveSpoken.toUpperCase();
 
-            const meterFill = document.getElementById('audioMeterFill');
-            const meterValue = document.getElementById('audioMeterValue');
-            if (meterFill) {
-                meterFill.style.width = '100%';
-                meterFill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
-            }
-            if (meterValue) {
-                meterValue.innerHTML = `✅ <strong style="color:#6ee7b7;">Heard:</strong> "${escapeHtml(liveSpoken)}"`;
+            const mVal = document.getElementById('audioMeterValue');
+            if (mVal) {
+                mVal.innerHTML = `✅ <strong style="color:#6ee7b7;">Heard:</strong> "${escapeHtml(liveSpoken)}"`;
             }
 
-            // Trailing Silence VAD: Auto-commit spoken speech after 850ms of silence
+            const qStatus = document.getElementById('quickMicStatusPill');
+            if (qStatus) {
+                qStatus.textContent = `✅ Heard: "${liveSpoken.substring(0, 20)}"`;
+            }
+
+            // Trailing Silence VAD: Auto-commit spoken speech after 800ms of silence
             lastInterimTranscript = liveSpoken;
             if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
             vadSilenceTimer = setTimeout(() => {
@@ -2633,7 +2705,7 @@ async function startTwoWayListening() {
                     lastInterimTranscript = "";
                     processSpokenMessage(committed, 'voice-vad');
                 }
-            }, 850);
+            }, 800);
 
             if (finalTranscript.trim()) {
                 if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
@@ -2646,50 +2718,48 @@ async function startTwoWayListening() {
             console.warn("Speech recognition notice:", event.error);
             const micSub = document.getElementById('twowayMicSub');
             const meterValue = document.getElementById('audioMeterValue');
-            const meterFill = document.getElementById('audioMeterFill');
-
-            if (meterFill) meterFill.style.width = '0%';
+            const quickStatus = document.getElementById('quickMicStatusPill');
 
             if (event.error === 'no-speech') {
-                if (micSub) micSub.textContent = 'Listening... (Speak clearly into your microphone / बोलिए)';
-                if (meterValue) meterValue.textContent = '👂 Waiting for voice... (Speak into microphone)';
+                if (micSub) micSub.textContent = activeSpeechLang === 'hi-IN' ? 'सुन रहा हूँ... साफ़ आवाज़ में बोलिए' : 'Listening... Speak clearly';
+                if (meterValue) meterValue.textContent = '👂 Waiting for voice... Speak clearly into microphone';
                 return;
             }
             if (event.error === 'audio-capture') {
-                if (micSub) micSub.textContent = '⚠️ Mic busy or not detected. Close other apps using mic.';
+                stopTwoWayListening();
+                if (micSub) micSub.textContent = '⚠️ Mic busy or not detected.';
                 if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Microphone busy or not found. Check system mic.</span>';
-                isTwoWayListening = false;
-                updateMicUI(false);
+                if (quickStatus) quickStatus.textContent = '⚠️ Mic busy or not found';
                 return;
             }
             if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-                isTwoWayListening = false;
-                updateMicUI(false);
+                stopTwoWayListening();
                 if (micSub) micSub.textContent = '⚠️ Microphone permission denied.';
-                if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Click camera/mic icon in browser address bar and select "Allow".</span>';
-                alert("Microphone permission was denied. Please click the lock or camera icon in your browser address bar and set Microphone to 'Allow'.");
+                if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Click camera/lock icon in browser address bar and select "Allow".</span>';
+                if (quickStatus) quickStatus.textContent = '⚠️ Mic permission denied';
                 return;
             }
             if (event.error === 'network') {
-                if (micSub) micSub.textContent = '⚠️ Speech recognition network timeout.';
-                if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Network error: Check internet connection or retry speaking.</span>';
+                // If hi-IN fails due to network/Google server timeout, fall back to en-IN (Hinglish)
+                if (activeSpeechLang === 'hi-IN') {
+                    console.warn("Hindi speech server network timeout, auto-switching to Hinglish/English fallback");
+                    if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Cloud Hindi voice offline. Switched to Hinglish mode...</span>';
+                    setLanguageMode('en-IN');
+                } else {
+                    if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Speech server reconnecting... Please speak again.</span>';
+                }
+                stopTwoWayListening();
                 setTimeout(() => {
-                    if (isTwoWayListening) {
-                        try { twoWayRecognition.start(); } catch (e) {}
-                    }
-                }, 1200);
+                    startTwoWayListening();
+                }, 850);
                 return;
             }
             if (event.error === 'language-not-supported') {
-                if (activeSpeechLang !== 'en-IN') {
-                    console.warn(`Language ${activeSpeechLang} not supported, falling back to en-IN`);
-                    activeSpeechLang = 'en-IN';
-                    setTimeout(() => {
-                        if (isTwoWayListening) {
-                            try { twoWayRecognition.start(); } catch (e) {}
-                        }
-                    }, 300);
-                }
+                setLanguageMode('en-IN');
+                stopTwoWayListening();
+                setTimeout(() => {
+                    startTwoWayListening();
+                }, 300);
                 return;
             }
         };
@@ -2698,18 +2768,17 @@ async function startTwoWayListening() {
             if (isTwoWayListening) {
                 // Auto-restart to maintain continuous listening
                 setTimeout(() => {
-                    if (isTwoWayListening) {
+                    if (isTwoWayListening && twoWayRecognition) {
                         try {
                             twoWayRecognition.start();
                         } catch (e) {
-                            setTimeout(() => {
-                                if (isTwoWayListening) {
-                                    try { twoWayRecognition.start(); } catch (err) {}
-                                }
-                            }, 250);
+                            try {
+                                twoWayRecognition = getSpeechRecognitionInstance();
+                                if (twoWayRecognition) twoWayRecognition.start();
+                            } catch (err2) {}
                         }
                     }
-                }, 200);
+                }, 220);
             } else {
                 updateMicUI(false);
             }
@@ -2727,6 +2796,10 @@ async function startTwoWayListening() {
 
 function stopTwoWayListening() {
     isTwoWayListening = false;
+    if (activeAudioAnimFrame) {
+        cancelAnimationFrame(activeAudioAnimFrame);
+        activeAudioAnimFrame = null;
+    }
     if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
     lastInterimTranscript = "";
     if (twoWayRecognition) {
@@ -2734,8 +2807,10 @@ function stopTwoWayListening() {
     }
     const meterFill = document.getElementById('audioMeterFill');
     const meterValue = document.getElementById('audioMeterValue');
+    const waveAnim = document.getElementById('soundWaveAnim');
     if (meterFill) meterFill.style.width = '0%';
     if (meterValue) meterValue.textContent = '👂 Mic Standby (Click above or Hold to speak)';
+    if (waveAnim) waveAnim.style.display = 'none';
     updateMicUI(false);
 }
 
@@ -2746,11 +2821,14 @@ function updateMicUI(listening) {
     const waveAnim = document.getElementById('soundWaveAnim');
     const quickMicBtn = document.getElementById('quickMicBtn');
     const quickMicText = document.getElementById('quickMicText');
+    const quickStatus = document.getElementById('quickMicStatusPill');
+
+    const langName = activeSpeechLang === 'hi-IN' ? 'हिन्दी (Hindi)' : 'English / Hinglish';
 
     if (listening) {
         if (micBtn) micBtn.classList.add('listening');
         if (micTitle) micTitle.textContent = 'Listening... Speak Now! (Click to Stop)';
-        if (micSub) micSub.textContent = 'Microphone active! Speak any sentence or word in English / Hindi.';
+        if (micSub) micSub.textContent = `Microphone active in ${langName}! Speak any sentence or word.`;
         if (waveAnim) waveAnim.style.display = 'flex';
         
         if (quickMicBtn) {
@@ -2758,10 +2836,17 @@ function updateMicUI(listening) {
             quickMicBtn.classList.add('listening');
         }
         if (quickMicText) quickMicText.textContent = 'Listening... (Click to Stop)';
+        if (quickStatus) {
+            quickStatus.style.display = 'inline-block';
+            quickStatus.style.background = 'rgba(16,185,129,0.2)';
+            quickStatus.style.borderColor = '#10b981';
+            quickStatus.style.color = '#6ee7b7';
+            quickStatus.textContent = `🎙️ Listening in ${langName}... Speak now!`;
+        }
     } else {
         if (micBtn) micBtn.classList.remove('listening');
         if (micTitle) micTitle.textContent = 'Click to Speak (Bolo)';
-        if (micSub) micSub.textContent = 'Click and speak in English or Hindi';
+        if (micSub) micSub.textContent = activeSpeechLang === 'hi-IN' ? 'हिन्दी में बोलें (Click to speak in Hindi)' : 'Click and speak in English or Hinglish';
         if (waveAnim) waveAnim.style.display = 'none';
 
         if (quickMicBtn) {
@@ -2769,6 +2854,9 @@ function updateMicUI(listening) {
             quickMicBtn.classList.remove('listening');
         }
         if (quickMicText) quickMicText.textContent = 'Click to Speak (Bolo)';
+        if (quickStatus) {
+            quickStatus.style.display = 'none';
+        }
     }
 }
 
@@ -2835,6 +2923,30 @@ window.processSpokenMessage = function(rawText, source = 'voice') {
             const iTranslit = (item.translit || '').toLowerCase();
             return iWord.includes(firstLower) || iHindi.includes(firstLower) || iTranslit.includes(firstLower);
         });
+    }
+
+    // Lookup in DAILY_ISL_SENTENCES (if full sentence or conversational phrase was spoken)
+    if (!matchedWordObj && typeof DAILY_ISL_SENTENCES !== 'undefined' && Array.isArray(DAILY_ISL_SENTENCES)) {
+        const fullLower = cleanText.toLowerCase();
+        const sentenceMatch = DAILY_ISL_SENTENCES.find(s => {
+            const sEn = (s.english || '').toLowerCase();
+            const sHi = (s.hindi || '').toLowerCase();
+            const sTr = (s.translit || '').toLowerCase();
+            return fullLower.includes(sEn) || sEn.includes(fullLower) ||
+                   fullLower.includes(sHi) || sHi.includes(fullLower) ||
+                   fullLower.includes(sTr) || sTr.includes(fullLower);
+        });
+        if (sentenceMatch) {
+            matchedWordObj = {
+                word: sentenceMatch.english,
+                hindi: sentenceMatch.hindi,
+                translit: sentenceMatch.translit,
+                icon: sentenceMatch.icon || '💬',
+                category: sentenceMatch.category,
+                gesture: sentenceMatch.gesture
+            };
+            matchedKey = sentenceMatch.english.toLowerCase();
+        }
     }
 
     currentActiveWord = matchedKey || (words[0] ? words[0] : cleanText);

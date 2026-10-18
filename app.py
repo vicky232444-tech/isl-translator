@@ -129,7 +129,7 @@ class UniversalHandDetector:
                     static_image_mode=True,
                     max_num_hands=2,
                     model_complexity=1,
-                    min_detection_confidence=0.25
+                    min_detection_confidence=0.58
                 )
                 self.mode = 'legacy'
                 print("[MediaPipe] Initialized with Legacy Solutions API.")
@@ -155,8 +155,8 @@ class UniversalHandDetector:
             options = mp_vision.HandLandmarkerOptions(
                 base_options=base_options,
                 num_hands=2,
-                min_hand_detection_confidence=0.25,
-                min_tracking_confidence=0.25
+                min_hand_detection_confidence=0.58,
+                min_tracking_confidence=0.58
             )
             self.detector = mp_vision.HandLandmarker.create_from_options(options)
             self.mode = 'tasks'
@@ -178,15 +178,39 @@ class UniversalHandDetector:
                 if self.mode == 'legacy':
                     res = self.detector.process(img_rgb)
                     if res and res.multi_hand_landmarks:
-                        return [[lm for lm in h.landmark] for h in res.multi_hand_landmarks]
+                        all_h = [[lm for lm in h.landmark] for h in res.multi_hand_landmarks]
+                        return [h for h in all_h if is_valid_hand(h)]
                 elif self.mode == 'tasks':
                     mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_rgb)
                     res = self.detector.detect(mp_img)
                     if res and res.hand_landmarks:
-                        return [[lm for lm in h] for h in res.hand_landmarks]
+                        all_h = [[lm for lm in h] for h in res.hand_landmarks]
+                        return [h for h in all_h if is_valid_hand(h)]
         except Exception as e:
             print(f"[Hand Detection Error]: {e}")
         return []
+
+def is_valid_hand(hand_landmarks):
+    """
+    Validates hand geometry and bounding box area to strictly suppress
+    phantom detections from background patterns, clothing wrinkles, and shadows.
+    """
+    if not hand_landmarks or len(hand_landmarks) < 21:
+        return False
+    xs = [lm.x for lm in hand_landmarks]
+    ys = [lm.y for lm in hand_landmarks]
+    span_x = max(xs) - min(xs)
+    span_y = max(ys) - min(ys)
+    # Reject micro-noise or tiny artifact clusters (must span at least 7.5% of width and height)
+    if span_x < 0.075 or span_y < 0.075:
+        return False
+    if (span_x * span_y) < 0.007:
+        return False
+    # Palm length check: distance from wrist (0) to middle finger base (9)
+    palm_len = np.hypot(hand_landmarks[9].x - hand_landmarks[0].x, hand_landmarks[9].y - hand_landmarks[0].y)
+    if palm_len < 0.04:
+        return False
+    return True
 
 _hand_detector = UniversalHandDetector()
 _clahe_cache = None
@@ -345,6 +369,7 @@ def predict():
             return jsonify({'error': 'Bad image', 'letter': '?', 'confidence': 0, 'hand_detected': False}), 200
         
         detected_hands = detect_hands_adaptive(img)
+        detected_hands = [h for h in detected_hands if is_valid_hand(h)]
         
         if not detected_hands:
             return jsonify({
@@ -370,6 +395,18 @@ def predict():
         
         num_classes = min(len(local_labels), len(adjusted_proba))
         top1_raw_idx = int(np.argmax(adjusted_proba[:num_classes]))
+        raw_confidence = float(adjusted_proba[top1_raw_idx])
+
+        # If the model itself is not confident, this is not an ISL sign (suppress random noise)
+        if raw_confidence < 0.22:
+            landmarks_list = [[{'x': lm.x, 'y': lm.y} for lm in h] for h in detected_hands]
+            return jsonify({
+                'letter': '?',
+                'confidence': raw_confidence,
+                'hand_detected': True,
+                'top3': [],
+                'landmarks': landmarks_list
+            })
         
         # Boost taught sign ONLY when it is ALREADY the top prediction (sharpens its margin without stealing from other signs)
         if top1_raw_idx < len(local_labels) and local_labels[top1_raw_idx] in user_taught_signs:
