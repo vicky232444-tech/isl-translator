@@ -1084,6 +1084,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "HELLO",
         hindi: "नमस्ते / हेलो",
+        translit: "namaste",
         icon: "👋",
         category: "Presentation / Speech",
         gesture: "Dominant hand raises near forehead/temple with open palm facing forward, waving toward the viewer with a friendly smile."
@@ -1091,6 +1092,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "EVERYONE",
         hindi: "सब लोग / हर कोई",
+        translit: "sab log",
         icon: "👥",
         category: "Presentation / Speech",
         gesture: "Hold both hands in front with palms facing inward, sweep both hands outward simultaneously in a wide encompassing circle."
@@ -1098,13 +1100,23 @@ const DAILY_ISL_WORDS = [
     {
         word: "TODAY",
         hindi: "आज",
+        translit: "aaj",
         icon: "📅",
         category: "Presentation / Speech",
         gesture: "Both hands held open in front of body at waist level with palms facing upward, gently dropped downwards twice."
     },
     {
+        word: "TOMORROW",
+        hindi: "कल (आने वाला)",
+        translit: "kal",
+        icon: "🌅",
+        category: "Essentials",
+        gesture: "Place thumb tip against jawline and flick hand smoothly forward toward cheek to represent future day."
+    },
+    {
         word: "OUR",
         hindi: "हमारा / हमारी",
+        translit: "hamara",
         icon: "🤲",
         category: "Presentation / Speech",
         gesture: "Dominant cupped hand placed near right chest/shoulder, then sweeping in an inward curve across the chest over your heart."
@@ -1112,6 +1124,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "TEAM",
         hindi: "टीम / समूह",
+        translit: "team",
         icon: "🤝",
         category: "Presentation / Speech",
         gesture: "Both hands curved into 'C' shapes starting apart and coming together in center so fingertips meet, forming a circle."
@@ -1119,6 +1132,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "PRESENT",
         hindi: "प्रस्तुत / पेश करना",
+        translit: "prastut",
         icon: "🎁",
         category: "Presentation / Speech",
         gesture: "Both open hands held side-by-side at chest level with palms facing upward/forward, extending gently forward toward audience."
@@ -1126,6 +1140,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "INDIAN",
         hindi: "भारतीय",
+        translit: "bhartiya",
         icon: "🇮🇳",
         category: "Presentation / Speech",
         gesture: "Dominant hand with index finger pointing up (or thumb) gently touching the center of the forehead at the bindi/tilak position."
@@ -1133,6 +1148,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "SIGN",
         hindi: "साइन / संकेत",
+        translit: "sign",
         icon: "👉",
         category: "Presentation / Speech",
         gesture: "Both hands with index fingers extended pointing horizontally toward each other in front of chest, rolling in small alternating circles."
@@ -1140,6 +1156,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "LANGUAGE",
         hindi: "भाषा",
+        translit: "bhasha",
         icon: "🗣️",
         category: "Presentation / Speech",
         gesture: "Both hands form 'L' shapes (thumb and index at 90 degrees) held side-by-side in front of chest, moving apart horizontally."
@@ -1147,6 +1164,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "TRANSLATE",
         hindi: "अनुवाद / ट्रांसलेट",
+        translit: "anuvad",
         icon: "🔄",
         category: "Presentation / Speech",
         gesture: "Dominant flat hand placed over non-dominant flat hand in front of chest, then rotating and flipping over to indicate conversion."
@@ -1154,6 +1172,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "THANK YOU",
         hindi: "धन्यवाद / शुक्रिया",
+        translit: "dhanyawad",
         icon: "🙏",
         category: "Polite",
         gesture: "Place fingertips of flat dominant hand gently against your lips or chin, then extend the hand forward and slightly downward toward the recipient with a warm nod."
@@ -1161,6 +1180,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "HEY",
         hindi: "सुनो / हे",
+        translit: "suno",
         icon: "✋",
         category: "Greetings",
         gesture: "Raise open palm at shoulder height facing the other person and gently wave side-to-side to catch their attention."
@@ -1168,6 +1188,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "HOW ARE YOU?",
         hindi: "आप कैसे हैं?",
+        translit: "aap kaise hain",
         icon: "😊",
         category: "Greetings",
         gesture: "Both hands with thumbs up held at chest level, twist hands outward facing the other person while raising your eyebrows in inquiry."
@@ -1175,6 +1196,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "YES",
         hindi: "हाँ",
+        translit: "haan",
         icon: "👍",
         category: "Responses",
         gesture: "Make a loose fist (thumb outside) and nod hand up and down from the wrist twice, mimicking a nodding head."
@@ -1182,6 +1204,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "NO",
         hindi: "नहीं",
+        translit: "nahi",
         icon: "👎",
         category: "Responses",
         gesture: "Snap index finger and middle finger down onto the thumb together quickly twice while shaking your head gently."
@@ -1189,20 +1212,23 @@ const DAILY_ISL_WORDS = [
     {
         word: "PLEASE",
         hindi: "कृपया",
+        translit: "kripya",
         icon: "🤝",
         category: "Polite",
         gesture: "Place open flat palm flat on center of chest over the heart and stroke in a smooth clockwise circle."
     },
     {
         word: "HELP ME",
-        hindi: "मेरी मदद करो",
+        hindi: "मेरी मदद करो / सहायता",
+        translit: "madad",
         icon: "🆘",
         category: "Essentials",
         gesture: "Make a 'thumbs-up' fist on dominant hand, place it upon flat palm of non-dominant hand, and lift both hands upward together toward chest."
     },
     {
         word: "WATER",
-        hindi: "पानी",
+        hindi: "पानी / जल",
+        translit: "paani",
         icon: "💧",
         category: "Essentials",
         gesture: "Make a 'W' handshape with dominant hand (index, middle, ring fingers spread upright) and tap the side of index finger against your chin/lower lip twice."
@@ -1210,13 +1236,31 @@ const DAILY_ISL_WORDS = [
     {
         word: "FOOD / EAT",
         hindi: "खाना / भोजन",
+        translit: "khana",
         icon: "🍲",
         category: "Essentials",
         gesture: "Bring all fingertips together touching the thumb (squished 'O' handshape) and tap gently against your lips twice as if feeding yourself."
     },
     {
+        word: "DRINK",
+        hindi: "पीना / पेय",
+        translit: "peena",
+        icon: "🥤",
+        category: "Essentials",
+        gesture: "Make a 'C' shaped hand as if holding a small glass, tilt it toward your open mouth in a drinking motion."
+    },
+    {
+        word: "TEA / CHAI",
+        hindi: "चाय",
+        translit: "chai",
+        icon: "☕",
+        category: "Essentials",
+        gesture: "Pinch thumb and index together like holding a delicate teacup handle and bring up near chin with pinky gently raised."
+    },
+    {
         word: "FRIEND",
         hindi: "दोस्त / मित्र",
+        translit: "dost",
         icon: "👫",
         category: "Social",
         gesture: "Hook both curled index fingers together horizontally, then twist hands and hook them the opposite way."
@@ -1224,13 +1268,15 @@ const DAILY_ISL_WORDS = [
     {
         word: "FAMILY",
         hindi: "परिवार",
+        translit: "parivar",
         icon: "👨‍👩‍👧‍👦",
         category: "Social",
         gesture: "Form 'F' handshapes with both hands touching index and thumbs together in front, then sweep both hands in an outward circle until pinky fingers meet."
     },
     {
         word: "SORRY",
-        hindi: "माफ़ कीजिये",
+        hindi: "माफ़ कीजिये / क्षमा",
+        translit: "maaf kijiye",
         icon: "🙏",
         category: "Polite",
         gesture: "Form a fist with dominant hand and rub it in small circular motions against the center of chest with an apologetic facial expression."
@@ -1238,6 +1284,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "GOOD MORNING",
         hindi: "शुभ प्रभात",
+        translit: "shubh prabhat",
         icon: "☀️",
         category: "Greetings",
         gesture: "Sign 'Good' (flat hand from chin forward) followed by dominant hand rising from behind forearm like the rising sun."
@@ -1245,6 +1292,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "GOOD NIGHT",
         hindi: "शुभ रात्रि",
+        translit: "shubh ratri",
         icon: "🌙",
         category: "Greetings",
         gesture: "Sign 'Good' (flat hand from chin forward) then dominant hand arcs downwards over horizontal wrist like the sun setting into evening."
@@ -1252,6 +1300,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "NICE TO MEET YOU",
         hindi: "आपसे मिलकर खुशी हुई",
+        translit: "aapse milkar khushi hui",
         icon: "🤝",
         category: "Greetings",
         gesture: "Slide flat dominant palm forward across flat non-dominant palm ('nice'), then bring two upright index fingers together facing each other ('meet')."
@@ -1259,62 +1308,31 @@ const DAILY_ISL_WORDS = [
     {
         word: "I LOVE YOU",
         hindi: "मैं तुमसे प्यार करता/करती हूँ",
+        translit: "main tumse pyar karta hoon",
         icon: "❤️",
         category: "Social",
         gesture: "Extend thumb, index finger, and pinky finger with middle two fingers folded into the palm (universal ILY sign)."
     },
     {
-        word: "WHAT?",
-        hindi: "क्या?",
-        icon: "❓",
-        category: "Essentials",
-        gesture: "Hold both open palms upward at waist height and shake gently side to side with furrowed brow."
-    },
-    {
-        word: "WHERE?",
-        hindi: "कहाँ?",
-        icon: "📍",
-        category: "Essentials",
-        gesture: "Point index finger upright and waggle gently side to side, or hold open palms upward while looking around inquisitively."
-    },
-    {
-        word: "TIME",
-        hindi: "समय / वक्त",
-        icon: "⏰",
-        category: "Essentials",
-        gesture: "Tap dominant index finger twice on the wrist of non-dominant hand where a wristwatch is normally worn."
-    },
-    {
-        word: "STOP",
-        hindi: "रुको / बंद करो",
-        icon: "🛑",
-        category: "Essentials",
-        gesture: "Chop edge of flat dominant hand firmly down onto the open horizontal palm of non-dominant hand."
-    },
-    {
-        word: "WELCOME",
-        hindi: "स्वागत है",
-        icon: "🤗",
-        category: "Polite",
-        gesture: "Hold open palm out at waist level and sweep gently inward toward yourself in an inviting, hospitable gesture."
-    },
-    {
-        word: "UNDERSTAND",
-        hindi: "समझ गया / समझी",
-        icon: "💡",
-        category: "Social",
-        gesture: "Flick index finger upward right next to forehead like a light bulb clicking on, with an acknowledging nod."
-    },
-    {
         word: "DOCTOR",
         hindi: "डॉक्टर / चिकित्सक",
+        translit: "doctor",
         icon: "🩺",
         category: "Essentials",
         gesture: "Tap index and middle fingertips of dominant hand onto the inside of non-dominant wrist taking a pulse."
     },
     {
+        word: "MEDICINE",
+        hindi: "दवाई / औषधि",
+        translit: "dawai",
+        icon: "💊",
+        category: "Essentials",
+        gesture: "Twist middle fingertip in the palm of non-dominant hand as if grinding a pill in a mortar."
+    },
+    {
         word: "MONEY",
         hindi: "पैसे / रुपया",
+        translit: "paise",
         icon: "💵",
         category: "Essentials",
         gesture: "Rub thumb across fingertips of dominant hand repeatedly in a counting motion."
@@ -1322,6 +1340,7 @@ const DAILY_ISL_WORDS = [
     {
         word: "TOILET / BATHROOM",
         hindi: "शौचालय / बाथरूम",
+        translit: "toilet",
         icon: "🚻",
         category: "Essentials",
         gesture: "Form a 'T' handshape (thumb between index and middle finger) and gently shake the hand side to side twice."
@@ -1329,9 +1348,367 @@ const DAILY_ISL_WORDS = [
     {
         word: "HAPPY",
         hindi: "खुश / प्रसन्न",
+        translit: "khush",
         icon: "😄",
         category: "Social",
         gesture: "Open flat palms brush upward along chest repeatedly twice with a broad cheerful smile."
+    },
+    {
+        word: "SAD",
+        hindi: "उदास / दुखी",
+        translit: "udas",
+        icon: "😢",
+        category: "Social",
+        gesture: "Both open hands in front of face with fingers slightly spread, drawn slowly downwards with drooping facial expression."
+    },
+    {
+        word: "TIME",
+        hindi: "समय / वक्त",
+        translit: "samay",
+        icon: "⏰",
+        category: "Essentials",
+        gesture: "Tap dominant index finger twice on the wrist of non-dominant hand where a wristwatch is normally worn."
+    },
+    {
+        word: "STOP",
+        hindi: "रुको / बंद करो",
+        translit: "ruko",
+        icon: "🛑",
+        category: "Essentials",
+        gesture: "Chop edge of flat dominant hand firmly down onto the open horizontal palm of non-dominant hand."
+    },
+    {
+        word: "SLOW",
+        hindi: "धीरे / आराम से",
+        translit: "dheere",
+        icon: "🐢",
+        category: "Essentials",
+        gesture: "Draw flat dominant hand very slowly back along the back of non-dominant forearm towards wrist."
+    },
+    {
+        word: "FAST",
+        hindi: "तेज़ / जल्दी",
+        translit: "tez",
+        icon: "⚡",
+        category: "Essentials",
+        gesture: "Flick dominant index finger rapidly off thumb like shooting a marble forward."
+    },
+    {
+        word: "AGAIN",
+        hindi: "फिर से / दोबारा",
+        translit: "phir se",
+        icon: "🔁",
+        category: "Essentials",
+        gesture: "Bent dominant hand arcs smoothly over and drops fingertips into the center of non-dominant palm."
+    },
+    {
+        word: "WELCOME",
+        hindi: "स्वागत है",
+        translit: "swagat",
+        icon: "🤗",
+        category: "Polite",
+        gesture: "Hold open palm out at waist level and sweep gently inward toward yourself in an inviting, hospitable gesture."
+    },
+    {
+        word: "UNDERSTAND",
+        hindi: "समझ गया / समझी",
+        translit: "samajh gaya",
+        icon: "💡",
+        category: "Social",
+        gesture: "Flick index finger upward right next to forehead like a light bulb clicking on, with an acknowledging nod."
+    },
+    {
+        word: "WORK",
+        hindi: "काम / कार्य",
+        translit: "kaam",
+        icon: "💼",
+        category: "Social",
+        gesture: "Tap heels of both fists together twice (dominant fist tapping over wrist of non-dominant fist)."
+    },
+    {
+        word: "HOME / HOUSE",
+        hindi: "घर / मकान",
+        translit: "ghar",
+        icon: "🏠",
+        category: "Social",
+        gesture: "Bring fingertips of both flat angled hands together overhead forming an inverted 'V' roof shape."
+    },
+    {
+        word: "WHAT?",
+        hindi: "क्या?",
+        translit: "kya",
+        icon: "❓",
+        category: "Essentials",
+        gesture: "Hold both open palms upward at waist height and shake gently side to side with furrowed brow."
+    },
+    {
+        word: "WHERE?",
+        hindi: "कहाँ?",
+        translit: "kahan",
+        icon: "📍",
+        category: "Essentials",
+        gesture: "Point index finger upright and waggle gently side to side, or hold open palms upward while looking around inquisitively."
+    },
+    {
+        word: "WHY?",
+        hindi: "क्यों?",
+        translit: "kyun",
+        icon: "🤔",
+        category: "Essentials",
+        gesture: "Touch forehead with fingertips of open hand, draw hand down while curling into 'Y' handshape with puzzled face."
+    },
+    {
+        word: "WHO?",
+        hindi: "कौन?",
+        translit: "kaun",
+        icon: "🧐",
+        category: "Essentials",
+        gesture: "Circle index finger in front of parted lips with an inquisitive facial expression."
+    }
+];
+
+// Comprehensive Bilingual Daily ISL Sentences Dataset (English + Hindi + Hinglish)
+const DAILY_ISL_SENTENCES = [
+    // 1. GREETINGS & POLITENESS (अभिवादन और शिष्टाचार)
+    {
+        category: "greetings",
+        en: "Hello everyone, nice to meet you",
+        hi: "नमस्ते सब लोग, आपसे मिलकर खुशी हुई",
+        hinglish: "Namaste sab log, aapse milkar khushi hui",
+        key: "hello",
+        gesture: "Wave dominant hand near forehead for Hello, sweep both arms in wide outward circle for Everyone, then slide flat palm forward and bring index fingers together for Nice to Meet You."
+    },
+    {
+        category: "greetings",
+        en: "Good morning, how are you today?",
+        hi: "शुभ प्रभात, आज आप कैसे हैं?",
+        hinglish: "Shubh prabhat, aaj aap kaise hain?",
+        key: "good morning",
+        gesture: "Sign Good (chin forward), raise dominant hand like rising sun for Morning, drop open palms for Today, twist thumbs-up outward for How are you."
+    },
+    {
+        category: "greetings",
+        en: "Thank you very much for your help",
+        hi: "आपकी मदद के लिए बहुत-बहुत धन्यवाद",
+        hinglish: "Aapki madad ke liye bahut bahut dhanyawad",
+        key: "thank you",
+        gesture: "Lift thumbs-up fist on flat palm for Help, then place fingertips against lips and extend forward warmly with a respectful nod for Thank you."
+    },
+    {
+        category: "greetings",
+        en: "Good night, have sweet dreams",
+        hi: "शुभ रात्रि, अच्छे सपने देखना",
+        hinglish: "Shubh ratri, achhe sapne dekhna",
+        key: "good night",
+        gesture: "Sign Good from chin forward, arc hand downwards over wrist for Night, tilt head and bring cupped hands to cheek for Sleep/Dreams."
+    },
+    {
+        category: "greetings",
+        en: "Welcome, please come inside",
+        hi: "स्वागत है, कृपया अंदर आएं",
+        hinglish: "Swagat hai, kripya andar aayein",
+        key: "welcome",
+        gesture: "Sweep open hand inward toward chest in hospitable curve for Welcome, stroke chest for Please, gesture inward toward doorway."
+    },
+    {
+        category: "greetings",
+        en: "I am very happy to see you",
+        hi: "आपको देखकर मुझे बहुत खुशी हुई",
+        hinglish: "Aapko dekhkar mujhe bahut khushi hui",
+        key: "happy",
+        gesture: "Point two 'V' fingers forward from eyes toward person for See, then brush open flat palms upward along chest twice with a radiant smile for Happy."
+    },
+
+    // 2. DAILY NEEDS & FOOD (पानी, खाना और ज़रूरतें)
+    {
+        category: "needs",
+        en: "I need drinking water, please",
+        hi: "मुझे पीने का पानी चाहिए, कृपया",
+        hinglish: "Mujhe peene ka paani chahiye, kripya",
+        key: "water",
+        gesture: "Form 'W' handshape and tap side of index finger against lower lip twice for Water, tilt hand for Drink, then stroke chest over heart for Please."
+    },
+    {
+        category: "needs",
+        en: "I am hungry, is food ready?",
+        hi: "मुझे भूख लगी है, क्या खाना तैयार है?",
+        hinglish: "Mujhe bhookh lagi hai, kya khana taiyar hai?",
+        key: "food",
+        gesture: "Rub flat palm in small circles on stomach for Hungry, bring fingertips touching thumb and tap to lips twice for Food, open palms upward for question."
+    },
+    {
+        category: "needs",
+        en: "Where is the washroom / bathroom?",
+        hi: "शौचालय / बाथरूम कहाँ है?",
+        hinglish: "Shauchalay / Bathroom kahan hai?",
+        key: "toilet / bathroom",
+        gesture: "Form a 'T' handshape (thumb between index and middle finger), gently shake twice side-to-side, then hold open palms up looking around for Where."
+    },
+    {
+        category: "needs",
+        en: "Please give me tea or coffee",
+        hi: "कृपया मुझे चाय या कॉफ़ी दीजिए",
+        hinglish: "Kripya mujhe chai ya coffee dijiye",
+        key: "tea / chai",
+        gesture: "Pinch imaginary teacup handle with thumb and index and bring to lips for Tea, stroke chest for Please, open receiving palm toward body."
+    },
+    {
+        category: "needs",
+        en: "How much does this cost? Money?",
+        hi: "यह कितने का है? पैसे?",
+        hinglish: "Yeh kitne ka hai? Paise?",
+        key: "money",
+        gesture: "Rub thumb across fingertips of dominant hand repeatedly in money counting motion with questioning furrowed eyebrows."
+    },
+    {
+        category: "needs",
+        en: "I am tired, I want to sleep",
+        hi: "मैं थक गया हूँ, मुझे सोना है",
+        hinglish: "Main thak gaya hoon, mujhe sona hai",
+        key: "sleep",
+        gesture: "Let shoulders and open hands drop limply downward for Tired, tilt head to the side and rest on both palms joined together with eyes closing for Sleep."
+    },
+
+    // 3. EMERGENCY & HEALTH (आपातकाल और स्वास्थ्य)
+    {
+        category: "emergency",
+        en: "Please help me immediately!",
+        hi: "कृपया मेरी तुरंत मदद कीजिए!",
+        hinglish: "Kripya meri turant madad kijiye!",
+        key: "help me",
+        gesture: "Place thumbs-up dominant fist firmly onto horizontal flat non-dominant palm, lift both hands urgently toward chest twice with earnest expression."
+    },
+    {
+        category: "emergency",
+        en: "I need a doctor or ambulance",
+        hi: "मुझे डॉक्टर या एम्बुलेंस की ज़रूरत है",
+        hinglish: "Mujhe doctor ya ambulance ki zaroorat hai",
+        key: "doctor",
+        gesture: "Tap index and middle fingertips on inside of wrist checking pulse for Doctor, twirl index finger above head for Ambulance emergency light."
+    },
+    {
+        category: "emergency",
+        en: "I am feeling unwell / sick",
+        hi: "मेरी तबीयत ठीक नहीं है / मैं बीमार हूँ",
+        hinglish: "Meri tabiyat theek nahi hai / Main beemar hoon",
+        key: "sick",
+        gesture: "Touch dominant middle fingertip to forehead and non-dominant middle fingertip to stomach with a pained facial expression."
+    },
+    {
+        category: "emergency",
+        en: "Please call my family or police",
+        hi: "कृपया मेरे परिवार या पुलिस को बुलाएं",
+        hinglish: "Kripya mere parivar ya police ko bulayein",
+        key: "family",
+        gesture: "Form 'F' handshapes sweeping outward in circle for Family, mimic holding phone to ear, tap fingers on shoulder badge position for Police."
+    },
+    {
+        category: "emergency",
+        en: "Stop, please be careful!",
+        hi: "रुको, कृपया ध्यान रखें!",
+        hinglish: "Ruko, kripya dhyan rakhein!",
+        key: "stop",
+        gesture: "Chop edge of flat hand firmly down onto horizontal palm of other hand for Stop, point two 'V' fingers forward from eyes for Watch/Careful."
+    },
+    {
+        category: "emergency",
+        en: "I lost my way, where am I?",
+        hi: "मैं रास्ता भूल गया हूँ, मैं कहाँ हूँ?",
+        hinglish: "Main rasta bhool gaya hoon, main kahan hoon?",
+        key: "where?",
+        gesture: "Trace wavy path forward with hand then shake head side to side for Lost, hold open palms upward looking around inquisitively for Where."
+    },
+
+    // 4. COMMON DAILY CONVERSATION (रोज़मर्रा की आम बातचीत)
+    {
+        category: "conversation",
+        en: "What is your name?",
+        hi: "आपका नाम क्या है?",
+        hinglish: "Aapka naam kya hai?",
+        key: "name",
+        gesture: "Point towards person, tap 'H' or 'U' two flat fingers of dominant hand across two flat fingers of non-dominant hand twice for Name, open palms up for What."
+    },
+    {
+        category: "conversation",
+        en: "I understand sign language",
+        hi: "मैं साइन लैंग्वेज समझता/समझती हूँ",
+        hinglish: "Main sign language samajhta hoon",
+        key: "understand",
+        gesture: "Flick index finger upward right next to temple like a light bulb clicking on for Understand, roll index fingers in circles for Sign Language."
+    },
+    {
+        category: "conversation",
+        en: "Please speak slowly",
+        hi: "कृपया धीरे-धीरे बोलिए",
+        hinglish: "Kripya dheere dheere boliye",
+        key: "slow",
+        gesture: "Draw flat dominant hand very slowly back along the back of non-dominant forearm towards wrist to indicate Slow down."
+    },
+    {
+        category: "conversation",
+        en: "Can you repeat that once more?",
+        hi: "क्या आप इसे एक बार फिर दोहरा सकते हैं?",
+        hinglish: "Kya aap ise ek baar phir dohra sakte hain?",
+        key: "again",
+        gesture: "Dominant bent hand arcs smoothly over and lands palm down into the center of non-dominant flat palm for Again / Repeat."
+    },
+    {
+        category: "conversation",
+        en: "Yes, I agree with you",
+        hi: "हाँ, मैं आपकी बात से सहमत हूँ",
+        hinglish: "Haan, main aapki baat se sehmat hoon",
+        key: "yes",
+        gesture: "Make a loose fist with thumb outside and nod hand up and down from the wrist twice, smiling warmly in agreement."
+    },
+    {
+        category: "conversation",
+        en: "No, I do not want this",
+        hi: "नहीं, मुझे यह नहीं चाहिए",
+        hinglish: "Nahi, mujhe yeh nahi chahiye",
+        key: "no",
+        gesture: "Snap index and middle finger firmly down onto thumb twice while shaking head side-to-side for No."
+    },
+    {
+        category: "conversation",
+        en: "See you again tomorrow!",
+        hi: "कल फिर मिलेंगे!",
+        hinglish: "Kal phir milenge!",
+        key: "tomorrow",
+        gesture: "Place thumb tip near jawline and flick hand forward toward cheek for Tomorrow, then bring two upright index fingers together for Meet/See you."
+    },
+
+    // 5. PROJECT PRESENTATION (प्रोजेक्ट प्रस्तुति)
+    {
+        category: "presentation",
+        en: "Hello everyone, today our team presents Indian Sign Language translation",
+        hi: "नमस्ते सब लोग, आज हमारी टीम भारतीय साइन भाषा अनुवाद प्रस्तुत करती है",
+        hinglish: "Namaste sab log, aaj hamari team bhartiya sign bhasha anuvad prastut karti hai",
+        key: "team",
+        gesture: "Perform the complete 10-sign speech flow: Hello (wave) -> Everyone (circle) -> Today (drop palms) -> Our (chest curve) -> Team (C-circle) -> Present (extend hands) -> Indian (forehead touch) -> Sign (rolling fingers) -> Language (L-spread) -> Translate (flip hands)."
+    },
+    {
+        category: "presentation",
+        en: "Our project translates sign language to voice in real time",
+        hi: "हमारा प्रोजेक्ट रियल टाइम में साइन लैंग्वेज को आवाज़ में अनुवाद करता है",
+        hinglish: "Hamara project real time mein sign language ko aawaz mein anuvad karta hai",
+        key: "translate",
+        gesture: "Sign Our (hand across chest), Sign Language (rolling fingers and L-hands), flip flat hands over for Translate, point to mouth and speaker for Voice."
+    },
+    {
+        category: "presentation",
+        en: "This system supports two-way bilateral communication",
+        hi: "यह प्रणाली दोतरफा संचार का समर्थन करती है",
+        hinglish: "Yeh pranali dotarfa sanchar ka samarthan karti hai",
+        key: "language",
+        gesture: "Both hands form open 'C' shapes or flat palms moving back and forth toward each other alternately to represent two-way bilateral dialogue."
+    },
+    {
+        category: "presentation",
+        en: "Thank you for watching our demonstration",
+        hi: "हमारा प्रदर्शन देखने के लिए धन्यवाद",
+        hinglish: "Hamara pradarshan dekhne ke liye dhanyawad",
+        key: "thank you",
+        gesture: "Place fingertips of flat dominant hand against chin and extend forward with a graceful nod for Thank You, then open hands forward presenting the work."
     }
 ];
 
@@ -1806,15 +2183,54 @@ let fsPlaybackInterval = null;
 let fsPlaybackSpeed = 700; // ms per letter
 let isFsPlaying = false;
 let twoWayChatHistory = [];
+let isHoldingMic = false;
+let vadSilenceTimer = null;
+let lastInterimTranscript = "";
 
-// Available Dedicated Word Sign Images
+// Web Audio API Decibel Meter Visualizer
+let activeMicStream = null;
+let audioMeterContext = null;
+let audioMeterAnalyser = null;
+let audioMeterDataArray = null;
+let audioMeterAnimFrame = null;
+
+// Devanagari to Roman transliteration mapping for fingerspelling fallback
+const DEVANAGARI_MAP = {
+    'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au','अं':'am','अः':'ah',
+    'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'ng',
+    'च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny',
+    'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n',
+    'त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+    'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m',
+    'य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h',
+    'क्ष':'ksh','त्र':'tr','ज्ञ':'gya',
+    'ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','ृ':'ri','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'m','ः':'h','्':''
+};
+
+function transliterateHindi(text) {
+    if (!text) return "";
+    let result = "";
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (DEVANAGARI_MAP[char] !== undefined) {
+            result += DEVANAGARI_MAP[char];
+        } else if (/[a-zA-Z0-9]/.test(char)) {
+            result += char;
+        }
+    }
+    return result || text;
+}
+
+// Available Dedicated Word Sign Images (Bilingual English + Hindi Devanagari + Hinglish)
 const KNOWN_WORD_IMAGES = {
+    // English
     'hello': '/static/words/hello.jpg',
     'hi': '/static/words/hello.jpg',
     'hey': '/static/words/hey.jpg',
     'everyone': '/static/words/everyone.jpg',
     'everybody': '/static/words/everyone.jpg',
     'today': '/static/words/today.jpg',
+    'tomorrow': '/static/words/today.jpg',
     'our': '/static/words/our.jpg',
     'ours': '/static/words/our.jpg',
     'team': '/static/words/team.jpg',
@@ -1839,7 +2255,226 @@ const KNOWN_WORD_IMAGES = {
     'eating': '/static/words/food.jpg',
     'please': '/static/words/please.jpg',
     'help': '/static/words/help.jpg',
-    'help me': '/static/words/help.jpg'
+    'help me': '/static/words/help.jpg',
+
+    // Hindi Devanagari mappings
+    'नमस्ते': '/static/words/hello.jpg',
+    'हेलो': '/static/words/hello.jpg',
+    'प्रणाम': '/static/words/hello.jpg',
+    'सुनो': '/static/words/hey.jpg',
+    'सब लोग': '/static/words/everyone.jpg',
+    'सबको': '/static/words/everyone.jpg',
+    'आज': '/static/words/today.jpg',
+    'कल': '/static/words/today.jpg',
+    'हमारा': '/static/words/our.jpg',
+    'हमारी': '/static/words/our.jpg',
+    'टीम': '/static/words/team.jpg',
+    'प्रस्तुत': '/static/words/present.jpg',
+    'प्रस्तुति': '/static/words/present.jpg',
+    'पेश': '/static/words/present.jpg',
+    'भारतीय': '/static/words/indian.jpg',
+    'भारत': '/static/words/indian.jpg',
+    'साइन': '/static/words/sign.jpg',
+    'संकेत': '/static/words/sign.jpg',
+    'इशारा': '/static/words/sign.jpg',
+    'भाषा': '/static/words/language.jpg',
+    'अनुवाद': '/static/words/translate.jpg',
+    'ट्रांसलेट': '/static/words/translate.jpg',
+    'धन्यवाद': '/static/words/thank_you.jpg',
+    'शुक्रिया': '/static/words/thank_you.jpg',
+    'पानी': '/static/words/water.jpg',
+    'जल': '/static/words/water.jpg',
+    'पीना': '/static/words/water.jpg',
+    'खाना': '/static/words/food.jpg',
+    'भोजन': '/static/words/food.jpg',
+    'कृपया': '/static/words/please.jpg',
+    'मदद': '/static/words/help.jpg',
+    'सहायता': '/static/words/help.jpg',
+
+    // Hinglish (Romanized Hindi) mappings
+    'namaste': '/static/words/hello.jpg',
+    'pranam': '/static/words/hello.jpg',
+    'suno': '/static/words/hey.jpg',
+    'sab log': '/static/words/everyone.jpg',
+    'sab': '/static/words/everyone.jpg',
+    'aaj': '/static/words/today.jpg',
+    'hamara': '/static/words/our.jpg',
+    'hamari': '/static/words/our.jpg',
+    'prastut': '/static/words/present.jpg',
+    'pesh': '/static/words/present.jpg',
+    'bharat': '/static/words/indian.jpg',
+    'bhartiya': '/static/words/indian.jpg',
+    'ishara': '/static/words/sign.jpg',
+    'sanket': '/static/words/sign.jpg',
+    'bhasha': '/static/words/language.jpg',
+    'anuvad': '/static/words/translate.jpg',
+    'dhanyawad': '/static/words/thank_you.jpg',
+    'dhanyavaad': '/static/words/thank_you.jpg',
+    'shukriya': '/static/words/thank_you.jpg',
+    'paani': '/static/words/water.jpg',
+    'pani': '/static/words/water.jpg',
+    'khana': '/static/words/food.jpg',
+    'bhojan': '/static/words/food.jpg',
+    'kripya': '/static/words/please.jpg',
+    'kripaya': '/static/words/please.jpg',
+    'madad': '/static/words/help.jpg',
+    'sahayata': '/static/words/help.jpg'
+};
+
+// Setup Web Audio API volume visualizer
+async function setupAudioMeter() {
+    try {
+        if (!activeMicStream) {
+            activeMicStream = await navigator.mediaDevices.getUserMedia({ 
+                audio: { 
+                    echoCancellation: true, 
+                    noiseSuppression: true, 
+                    autoGainControl: true 
+                } 
+            });
+        }
+        if (!audioMeterContext) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) audioMeterContext = new AudioCtx();
+        }
+        if (audioMeterContext && audioMeterContext.state === 'suspended') {
+            await audioMeterContext.resume();
+        }
+        if (audioMeterContext && !audioMeterAnalyser && activeMicStream) {
+            audioMeterAnalyser = audioMeterContext.createAnalyser();
+            audioMeterAnalyser.fftSize = 256;
+            const source = audioMeterContext.createMediaStreamSource(activeMicStream);
+            source.connect(audioMeterAnalyser);
+            audioMeterDataArray = new Uint8Array(audioMeterAnalyser.frequencyBinCount);
+        }
+        runAudioMeterLoop();
+    } catch (e) {
+        console.warn("Audio meter setup notice:", e);
+    }
+}
+
+function runAudioMeterLoop() {
+    if (audioMeterAnimFrame) cancelAnimationFrame(audioMeterAnimFrame);
+    const meterFill = document.getElementById('audioMeterFill');
+    const meterValue = document.getElementById('audioMeterValue');
+    
+    function update() {
+        if (!isTwoWayListening && !isHoldingMic) {
+            if (meterFill) meterFill.style.width = '0%';
+            if (meterValue) meterValue.textContent = '👂 Mic Standby (Click above or Hold to speak)';
+            return;
+        }
+
+        if (audioMeterAnalyser && audioMeterDataArray) {
+            audioMeterAnalyser.getByteFrequencyData(audioMeterDataArray);
+            let sum = 0;
+            for (let i = 0; i < audioMeterDataArray.length; i++) {
+                sum += audioMeterDataArray[i];
+            }
+            const average = sum / audioMeterDataArray.length;
+            const percentage = Math.min(100, Math.round((average / 110) * 100));
+
+            if (meterFill) {
+                meterFill.style.width = `${Math.max(5, percentage)}%`;
+                if (percentage > 20) {
+                    meterFill.style.background = 'linear-gradient(90deg, #10b981, #06b6d4)';
+                } else {
+                    meterFill.style.background = 'linear-gradient(90deg, #6366f1, #8b5cf6)';
+                }
+            }
+            if (meterValue) {
+                if (percentage > 18) {
+                    meterValue.innerHTML = `🎙️ <strong style="color:#6ee7b7;">Capturing Voice! Level: ${percentage}%</strong> (बोलते रहिए...)`;
+                } else {
+                    meterValue.textContent = `👂 Mic Active & Listening... (Say something in English or हिन्दी)`;
+                }
+            }
+        }
+        audioMeterAnimFrame = requestAnimationFrame(update);
+    }
+    update();
+}
+
+// Push-to-Talk (Hold-to-Speak) Handler
+function initHoldToSpeak() {
+    const holdBtn = document.getElementById('holdToSpeakBtn');
+    if (!holdBtn) return;
+
+    const startHold = async (e) => {
+        if (e && e.cancelable) e.preventDefault();
+        isHoldingMic = true;
+        holdBtn.classList.add('holding');
+        holdBtn.innerHTML = '🔴 Recording Voice... (बोलिए, फिर छोड़िए)';
+        if (!isTwoWayListening) {
+            await startTwoWayListening();
+        }
+    };
+
+    const stopHold = (e) => {
+        if (e && e.cancelable) e.preventDefault();
+        if (!isHoldingMic) return;
+        isHoldingMic = false;
+        holdBtn.classList.remove('holding');
+        holdBtn.innerHTML = '🎙️ Press & Hold to Speak (रिलीज़ करके अनुवाद)';
+
+        // If there was uncommitted interim speech, process it immediately upon release!
+        if (lastInterimTranscript && lastInterimTranscript.trim()) {
+            if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
+            const textToCommit = lastInterimTranscript.trim();
+            lastInterimTranscript = "";
+            processSpokenMessage(textToCommit, 'voice-hold-release');
+        }
+    };
+
+    holdBtn.addEventListener('pointerdown', startHold);
+    holdBtn.addEventListener('pointerup', stopHold);
+    holdBtn.addEventListener('pointercancel', stopHold);
+    holdBtn.addEventListener('touchstart', startHold, { passive: false });
+    holdBtn.addEventListener('touchend', stopHold, { passive: false });
+}
+
+// 1-Click Language Mode Selector
+window.setLanguageMode = function(langCode) {
+    activeSpeechLang = langCode || 'en-IN';
+    const sel = document.getElementById('speechLangSelect');
+    if (sel) sel.value = activeSpeechLang;
+
+    // Update pill buttons UI
+    const pillEnIN = document.getElementById('langPillEnIN');
+    const pillHiIN = document.getElementById('langPillHiIN');
+    const pillEnUS = document.getElementById('langPillEnUS');
+    const badge = document.getElementById('audioMeterLangBadge');
+
+    [pillEnIN, pillHiIN, pillEnUS].forEach(p => {
+        if (p) {
+            p.style.background = 'rgba(255,255,255,0.06)';
+            p.style.color = 'var(--text-secondary)';
+            p.style.borderColor = 'var(--border)';
+        }
+    });
+
+    let activePill = pillEnIN;
+    let badgeText = '🇮🇳 en-IN';
+    if (langCode === 'hi-IN') {
+        activePill = pillHiIN;
+        badgeText = '🇮🇳 hi-IN (हिन्दी)';
+    } else if (langCode === 'en-US') {
+        activePill = pillEnUS;
+        badgeText = '🇺🇸 en-US';
+    }
+
+    if (activePill) {
+        activePill.style.background = 'rgba(99,102,241,0.3)';
+        activePill.style.color = '#c7d2fe';
+        activePill.style.borderColor = 'rgba(99,102,241,0.5)';
+    }
+    if (badge) badge.textContent = badgeText;
+
+    // If currently listening, seamlessly switch language
+    if (twoWayRecognition && isTwoWayListening) {
+        twoWayRecognition.stop();
+        setTimeout(() => startTwoWayListening(), 250);
+    }
 };
 
 // Initialize Speech Recognition
@@ -1860,11 +2495,7 @@ function getSpeechRecognitionInstance() {
 }
 
 window.changeSpeechLang = function(langCode) {
-    activeSpeechLang = langCode || 'en-IN';
-    if (twoWayRecognition && isTwoWayListening) {
-        twoWayRecognition.stop();
-        setTimeout(() => startTwoWayListening(), 300);
-    }
+    setLanguageMode(langCode);
 };
 
 window.toggleSpeechRecognition = function() {
@@ -1890,19 +2521,8 @@ async function startTwoWayListening() {
         return;
     }
 
-    // Explicitly verify & prompt for microphone permission
-    try {
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            const tempMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            tempMicStream.getTracks().forEach(t => t.stop());
-        }
-    } catch (permErr) {
-        console.warn("Microphone permission check:", permErr);
-        if (permErr.name === 'NotAllowedError' || permErr.name === 'PermissionDeniedError') {
-            alert("Microphone permission is blocked. Please click the camera/mic icon in your browser address bar and choose 'Always Allow'.");
-            return;
-        }
-    }
+    // Initialize Web Audio API volume visualizer (keeps mic awake)
+    await setupAudioMeter();
 
     try {
         if (twoWayRecognition) {
@@ -1914,6 +2534,7 @@ async function startTwoWayListening() {
         twoWayRecognition.onstart = function() {
             isTwoWayListening = true;
             updateMicUI(true);
+            runAudioMeterLoop();
         };
 
         twoWayRecognition.onresult = function(event) {
@@ -1940,19 +2561,31 @@ async function startTwoWayListening() {
                 
                 const quickSpokenEl = document.getElementById('quickSpokenWord');
                 if (quickSpokenEl) quickSpokenEl.textContent = liveSpoken.toUpperCase();
+
+                // Trailing Silence VAD: Auto-commit spoken speech after 850ms of silence
+                lastInterimTranscript = liveSpoken;
+                if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
+                vadSilenceTimer = setTimeout(() => {
+                    if (lastInterimTranscript && lastInterimTranscript.trim() && !isSystemSpeaking) {
+                        const committed = lastInterimTranscript.trim();
+                        lastInterimTranscript = "";
+                        processSpokenMessage(committed, 'voice-vad');
+                    }
+                }, 850);
             }
 
             if (finalTranscript.trim()) {
-                processSpokenMessage(finalTranscript.trim(), 'voice');
+                if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
+                lastInterimTranscript = "";
+                processSpokenMessage(finalTranscript.trim(), 'voice-final');
             }
         };
 
         twoWayRecognition.onerror = function(event) {
             console.warn("Speech recognition notice:", event.error);
             if (event.error === 'no-speech') {
-                // User hasn't spoken yet or paused - do NOT kill the session!
                 const micSub = document.getElementById('twowayMicSub');
-                if (micSub) micSub.textContent = 'Listening... (Speak clearly into your microphone)';
+                if (micSub) micSub.textContent = 'Listening... (Speak clearly into your microphone / बोलिए)';
                 return;
             }
             if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -1968,7 +2601,6 @@ async function startTwoWayListening() {
 
         twoWayRecognition.onend = function() {
             if (isTwoWayListening && !isSystemSpeaking) {
-                // Auto-restart to maintain uninterrupted continuous listening
                 try {
                     twoWayRecognition.start();
                 } catch (e) {
@@ -2032,7 +2664,7 @@ function updateMicUI(listening) {
     }
 }
 
-// Handle Spoken / Typed Message Processing
+// Handle Spoken / Typed Message Processing (with Unicode & Hindi Support)
 window.processSpokenMessage = function(rawText, source = 'voice') {
     if (!rawText || !rawText.trim()) return;
     const cleanText = rawText.trim();
@@ -2051,16 +2683,16 @@ window.processSpokenMessage = function(rawText, source = 'voice') {
     const repeatAudioBtn = document.getElementById('twowayRepeatAudioBtn');
     if (repeatAudioBtn) repeatAudioBtn.style.display = 'inline-block';
 
-    // 3. Extract Words
-    const words = cleanText.split(/\s+/).map(w => w.replace(/[^a-zA-Z0-9']/g, '')).filter(w => w.length > 0);
+    // 3. Extract Words preserving letters in both English and Devanagari Hindi
+    const words = cleanText.split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}']/gu, '')).filter(w => w.length > 0);
     currentSentenceWords = words;
 
-    // 4. Match against Known ISL Words
+    // 4. Match against Known ISL Words (checking English, Devanagari, and Hinglish)
     let matchedWordObj = null;
     let matchedKey = null;
 
-    // Check full phrase first (e.g. "thank you", "help me")
-    const fullNormalized = cleanText.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    // Check full phrase first (e.g. "thank you", "help me", "सब लोग")
+    const fullNormalized = cleanText.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
     if (KNOWN_WORD_IMAGES[fullNormalized]) {
         matchedKey = fullNormalized;
     } else {
@@ -2078,21 +2710,32 @@ window.processSpokenMessage = function(rawText, source = 'voice') {
     if (matchedKey) {
         matchedWordObj = DAILY_ISL_WORDS.find(item => {
             const iWord = item.word.toLowerCase();
-            return iWord === matchedKey || iWord.includes(matchedKey) || matchedKey.includes(iWord);
+            const iHindi = (item.hindi || '').toLowerCase();
+            const iTranslit = (item.translit || '').toLowerCase();
+            return iWord === matchedKey || 
+                   iWord.includes(matchedKey) || 
+                   matchedKey.includes(iWord) ||
+                   iHindi.includes(matchedKey) ||
+                   iTranslit.includes(matchedKey);
         });
     }
     if (!matchedWordObj && words.length > 0) {
         const firstLower = words[0].toLowerCase();
-        matchedWordObj = DAILY_ISL_WORDS.find(item => item.word.toLowerCase().includes(firstLower));
+        matchedWordObj = DAILY_ISL_WORDS.find(item => {
+            const iWord = item.word.toLowerCase();
+            const iHindi = (item.hindi || '').toLowerCase();
+            const iTranslit = (item.translit || '').toLowerCase();
+            return iWord.includes(firstLower) || iHindi.includes(firstLower) || iTranslit.includes(firstLower);
+        });
     }
 
-    currentActiveWord = matchedKey || (words[0] ? words[0].toLowerCase() : cleanText.toLowerCase());
+    currentActiveWord = matchedKey || (words[0] ? words[0] : cleanText);
 
     // 5. Update Word Sign Visual Card
     updateWordSignDisplay(matchedKey, matchedWordObj, currentActiveWord);
 
-    // 6. Update Fingerspelling Player
-    setupFingerspellingPlayer(currentActiveWord || words[0] || 'hello');
+    // 6. Update Fingerspelling Player (translating Devanagari to Roman if needed)
+    setupFingerspellingPlayer(matchedWordObj ? matchedWordObj.word : currentActiveWord);
 
     // 7. Update Multi-word selector chips if sentence has > 1 word
     updateSentenceWordChips(words, currentActiveWord);
@@ -2136,13 +2779,18 @@ function updateWordSignDisplay(matchedKey, matchedWordObj, fallbackWord) {
 
     // Set Image: Dedicated word crop or first letter fingerspell
     if (wordSignImg) {
-        const imagePath = KNOWN_WORD_IMAGES[matchedKey] || (KNOWN_WORD_IMAGES[fallbackWord.toLowerCase()]);
+        const imagePath = KNOWN_WORD_IMAGES[matchedKey] || 
+                          (fallbackWord && KNOWN_WORD_IMAGES[fallbackWord.toLowerCase()]);
         if (imagePath) {
             wordSignImg.src = imagePath;
             wordSignImg.style.maxHeight = '240px';
         } else {
             // Use first letter fingerspelling image as fallback graphic
-            const firstChar = fallbackWord.charAt(0).toLowerCase();
+            let firstChar = fallbackWord ? fallbackWord.charAt(0).toLowerCase() : 'h';
+            if (/[\u0900-\u097F]/.test(firstChar)) {
+                const translit = transliterateHindi(firstChar);
+                firstChar = translit.charAt(0).toLowerCase();
+            }
             if (firstChar >= 'a' && firstChar <= 'z') {
                 wordSignImg.src = `/static/dict/${firstChar}.jpg`;
             } else {
@@ -2152,9 +2800,13 @@ function updateWordSignDisplay(matchedKey, matchedWordObj, fallbackWord) {
     }
 }
 
-// Fingerspelling Player Logic
+// Fingerspelling Player Logic (with Devanagari Transliteration Fallback)
 function setupFingerspellingPlayer(word) {
-    const cleanWord = (word || '').toUpperCase().replace(/[^A-Z]/g, '');
+    let raw = (word || '').trim();
+    if (/[\u0900-\u097F]/.test(raw)) {
+        raw = transliterateHindi(raw);
+    }
+    const cleanWord = raw.toUpperCase().replace(/[^A-Z]/g, '');
     currentFingerspellLetters = cleanWord.split('');
     if (currentFingerspellLetters.length === 0) currentFingerspellLetters = ['H', 'E', 'L', 'L', 'O'];
     
@@ -2553,4 +3205,125 @@ setTimeout(() => {
         setupFingerspellingPlayer('hello');
     }
 }, 800);
+
+// ========================================================================
+// ===== BILINGUAL HINDI & ENGLISH DATASET HUB FUNCTIONS =====
+// ========================================================================
+
+let currentBilingualCategory = 'all';
+let currentBilingualSearch = '';
+
+window.switchBilingualCategory = function(category) {
+    currentBilingualCategory = category || 'all';
+
+    // Update tab pills UI
+    const catKeys = ['all', 'greetings', 'needs', 'emergency', 'conversation', 'presentation'];
+    catKeys.forEach(key => {
+        const tabBtn = document.getElementById('bilingualTab-' + key);
+        if (tabBtn) {
+            if (key === currentBilingualCategory) {
+                tabBtn.classList.add('active');
+            } else {
+                tabBtn.classList.remove('active');
+            }
+        }
+    });
+
+    renderBilingualHub(currentBilingualCategory, currentBilingualSearch);
+};
+
+window.filterBilingualDataset = function(query) {
+    currentBilingualSearch = (query || '').trim();
+    renderBilingualHub(currentBilingualCategory, currentBilingualSearch);
+};
+
+window.renderBilingualHub = function(category = 'all', searchQuery = '') {
+    const grid = document.getElementById('bilingualSentencesGrid');
+    if (!grid) return;
+
+    if (typeof DAILY_ISL_SENTENCES === 'undefined' || !Array.isArray(DAILY_ISL_SENTENCES)) {
+        return;
+    }
+
+    const q = (searchQuery || '').toLowerCase();
+    const filtered = DAILY_ISL_SENTENCES.filter(item => {
+        const matchesCategory = (category === 'all' || item.category === category);
+        if (!matchesCategory) return false;
+        if (!q) return true;
+        return (item.en.toLowerCase().includes(q) || 
+                item.hi.includes(q) || 
+                item.hinglish.toLowerCase().includes(q) ||
+                item.key.toLowerCase().includes(q));
+    });
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 2.5rem 1rem; text-align: center; color: var(--text-secondary); background: rgba(0,0,0,0.25); border-radius: 12px;">
+                <span style="font-size:2rem;">🔍</span>
+                <p style="margin:8px 0 0; font-size:1rem; color:#e2e8f0;">No sentences found matching "<strong>${escapeHtml(searchQuery)}</strong>"</p>
+                <button class="btn btn-sm btn-outline" onclick="switchBilingualCategory('all')" style="margin-top:10px;">🌟 View All Sentences</button>
+            </div>
+        `;
+        return;
+    }
+
+    grid.innerHTML = '';
+    filtered.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'sentence-card';
+        card.innerHTML = `
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px; gap:8px;">
+                    <span class="sentence-card-en">${escapeHtml(item.en)}</span>
+                    <span class="pill" style="font-size:0.68rem; background:rgba(99,102,241,0.2); color:#c7d2fe; text-transform:uppercase; font-weight:700; white-space:nowrap;">${item.category}</span>
+                </div>
+                <div class="sentence-card-hi">🇮🇳 ${escapeHtml(item.hi)}</div>
+                <div style="font-size:0.8rem; color:#94a3b8; font-style:italic; margin-bottom:8px;">(${escapeHtml(item.hinglish)})</div>
+                <div class="sentence-card-gesture">
+                    <strong style="color:#6ee7b7;">🤟 ISL Sign Gesture:</strong> ${escapeHtml(item.gesture)}
+                </div>
+            </div>
+            <div class="sentence-card-actions">
+                <button class="btn btn-sm btn-primary" onclick="testSentenceSign('${escapeAttr(item.key)}', '${escapeAttr(item.en)}', '${escapeAttr(item.hi)}')">
+                    👁️ View Sign
+                </button>
+                <button class="btn btn-sm btn-accent" onclick="testSentenceSpeak('${escapeAttr(item.en)}', '${escapeAttr(item.hi)}')">
+                    🔊 Speak
+                </button>
+                <button class="btn btn-sm btn-outline" onclick="sendSentenceToChat('${escapeAttr(item.en)}', '${escapeAttr(item.hi)}')">
+                    💬 Add to Chat
+                </button>
+            </div>
+        `;
+        grid.appendChild(card);
+    });
+};
+
+window.testSentenceSign = function(key, en, hi) {
+    const textToDisplay = `${en} (${hi})`;
+    processSpokenMessage(textToDisplay, 'dataset-card');
+
+    // Scroll to deaf station player smoothly
+    const stage = document.getElementById('wordSignDisplay');
+    if (stage) {
+        stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+};
+
+window.testSentenceSpeak = function(en, hi) {
+    const textToSpeak = activeSpeechLang === 'hi-IN' ? hi : en;
+    speakWord(textToSpeak);
+};
+
+window.sendSentenceToChat = function(en, hi) {
+    const fullText = `${en} / ${hi}`;
+    addTwoWayChatMessage('speaker', fullText, en.split(' ')[0]);
+    speakWord(activeSpeechLang === 'hi-IN' ? hi : en);
+};
+
+// Initialize hold-to-speak and bilingual hub on page load
+setTimeout(() => {
+    initHoldToSpeak();
+    renderBilingualHub('all');
+}, 500);
 

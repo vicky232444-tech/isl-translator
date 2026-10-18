@@ -311,19 +311,40 @@
                                 </div>
                                 <div class="mic-text-content">
                                     <span class="mic-title" id="twowayMicTitle">Click to Speak (Bolo)</span>
-                                    <span class="mic-sub" id="twowayMicSub">Click and speak in English or Hindi</span>
+                                    <span class="mic-sub" id="twowayMicSub">Click to speak in English or हिन्दी</span>
                                 </div>
                                 <div class="sound-wave" id="soundWaveAnim" style="display:none;">
                                     <span></span><span></span><span></span><span></span><span></span>
                                 </div>
                             </button>
+
+                            <!-- Live Microphone Decibel Meter (Visual Audio Feedback) -->
+                            <div class="audio-meter-container" id="audioMeterContainer">
+                                <div class="audio-meter-bar">
+                                    <div class="audio-meter-fill" id="audioMeterFill" style="width: 0%;"></div>
+                                </div>
+                                <div class="audio-meter-info">
+                                    <span id="audioMeterValue">👂 Mic Standby (Click above or Hold below)</span>
+                                    <span id="audioMeterLangBadge" class="pill" style="font-size:0.75rem; background:rgba(99,102,241,0.25); color:#c7d2fe;">🇮🇳 en-IN</span>
+                                </div>
+                            </div>
+
+                            <!-- Push-to-Talk (Hold to Speak) Button -->
+                            <div style="display:flex; gap:10px; margin-top:10px;">
+                                <button class="btn btn-sm btn-outline hold-speak-btn" id="holdToSpeakBtn" style="flex:1; padding:9px 14px; font-weight:700; background:rgba(99,102,241,0.12); color:#c7d2fe; border:1px solid rgba(99,102,241,0.4); border-radius:10px;">
+                                    🎙️ Press & Hold to Speak (रिलीज़ करके अनुवाद)
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Speech Language & Mode Row -->
                         <div style="display:flex; justify-content:space-between; align-items:center; margin: 0.9rem 0; flex-wrap:wrap; gap:8px;">
-                            <div style="display:flex; align-items:center; gap:6px;">
-                                <label style="font-size:0.85rem; color:var(--text-secondary); font-weight:600;">Speech Language:</label>
-                                <select id="speechLangSelect" onchange="changeSpeechLang(this.value)" style="background:rgba(255,255,255,0.08); color:var(--text-primary); border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:0.85rem; font-weight:600; outline:none; cursor:pointer;">
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <label style="font-size:0.85rem; color:var(--text-secondary); font-weight:600;">Language:</label>
+                                <button type="button" class="pill" id="langPillEnIN" onclick="setLanguageMode('en-IN')" style="cursor:pointer; background:rgba(99,102,241,0.3); color:#c7d2fe; border:1px solid rgba(99,102,241,0.5); font-weight:700; padding:4px 10px; font-size:0.8rem;">🇮🇳 Hinglish / Eng</button>
+                                <button type="button" class="pill" id="langPillHiIN" onclick="setLanguageMode('hi-IN')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); font-weight:700; padding:4px 10px; font-size:0.8rem;">🇮🇳 हिन्दी (Hindi)</button>
+                                <button type="button" class="pill" id="langPillEnUS" onclick="setLanguageMode('en-US')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); font-weight:700; padding:4px 10px; font-size:0.8rem;">🇺🇸 US English</button>
+                                <select id="speechLangSelect" onchange="changeSpeechLang(this.value)" style="display:none;">
                                     <option value="en-IN">🇮🇳 English (India)</option>
                                     <option value="hi-IN">🇮🇳 Hindi (हिन्दी)</option>
                                     <option value="en-US">🇺🇸 English (US)</option>
@@ -331,7 +352,7 @@
                             </div>
                             <label class="auto-speak-toggle" style="margin:0; font-size:0.85rem;">
                                 <input type="checkbox" id="twowayAutoRepeatCheckbox" checked>
-                                <span>🔊 Auto-repeat spoken word</span>
+                                <span>🔊 Auto-repeat voice aloud</span>
                             </label>
                         </div>
 
@@ -345,25 +366,22 @@
 
                         <!-- Quick Spoken Phrases -->
                         <div class="quick-phrases-bar" style="margin-top: 1rem;">
-                            <span class="phrases-label">⚡ Quick Spoken Phrases (1-Click Test):</span>
+                            <span class="phrases-label">⚡ Quick Spoken Phrases (1-Click Test / एक-क्लिक टेस्ट):</span>
                             <div class="phrases-scroll">
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Hello')">👋 Hello</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Everyone')">👥 Everyone</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Today')">📅 Today</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Our')">🤲 Our</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Team')">🤝 Team</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Present')">🎁 Present</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Indian')">🇮🇳 Indian</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Sign')">👉 Sign</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Language')">🗣️ Language</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Translate')">🔄 Translate</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Thank you')">🙏 Thank you</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Water')">💧 Water</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Food')">🍲 Food</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('How are you')">😊 How are you?</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Please help me')">🆘 Help me</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('Good morning')">☀️ Good morning</button>
-                                <button class="phrase-chip" onclick="handleVoicePhrase('I love you')">❤️ Love you</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Hello')">👋 Hello (नमस्ते)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Thank you')">🙏 Thank you (धन्यवाद)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Water')">💧 Water (पानी)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Food')">🍲 Food (खाना)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Please help me')">🆘 Help me (मदद करो)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('How are you')">😊 How are you? (आप कैसे हैं?)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Today')">📅 Today (आज)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Our')">🤲 Our (हमारा)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Team')">🤝 Team (टीम)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Everyone')">👥 Everyone (सब लोग)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Indian Sign Language')">🇮🇳 Indian Sign (भारतीय साइन)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Translate')">🔄 Translate (अनुवाद)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('Good morning')">☀️ Good morning (शुभ प्रभात)</button>
+                                <button class="phrase-chip" onclick="handleVoicePhrase('I love you')">❤️ Love you (प्यार)</button>
                             </div>
                         </div>
                     </div>
@@ -447,6 +465,38 @@
                             <span style="font-size:0.8rem; color:var(--text-secondary); font-weight:600;">Words in phrase:</span>
                             <div class="words-chips-row" id="wordsChipsRow"></div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Bilingual Daily Sentences & Common Words Dataset Hub -->
+                <div class="card bilingual-hub" id="bilingualHub" style="margin-top:1.4rem;">
+                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:1rem;">
+                        <div>
+                            <h3 style="margin:0; display:flex; align-items:center; gap:8px;">
+                                <span>📚</span> Hindi & English ISL Daily Sentences & Words Hub
+                            </h3>
+                            <p style="margin:4px 0 0; color:var(--text-secondary); font-size:0.85rem;">
+                                Day-to-day conversational sentences & words in हिन्दी & English with visual ISL sign guides, one-click speech & two-way chat injection.
+                            </p>
+                        </div>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <input type="text" id="bilingualSearchInput" placeholder="🔍 Search sentence or word (e.g. पानी, water, help)..." oninput="filterBilingualDataset(this.value)" style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.12); color:#fff; border-radius:10px; padding:7px 14px; font-size:0.85rem; width:260px;">
+                        </div>
+                    </div>
+
+                    <!-- Category Filter Tabs -->
+                    <div class="bilingual-tabs-bar" id="bilingualCategoryTabs">
+                        <button class="bilingual-tab-btn active" id="bilingualTab-all" onclick="switchBilingualCategory('all')">🌟 All Sentences & Words</button>
+                        <button class="bilingual-tab-btn" id="bilingualTab-greetings" onclick="switchBilingualCategory('greetings')">👋 Greetings & Politeness (अभिवादन)</button>
+                        <button class="bilingual-tab-btn" id="bilingualTab-needs" onclick="switchBilingualCategory('needs')">💧 Daily Needs & Food (पानी/खाना/ज़रूरत)</button>
+                        <button class="bilingual-tab-btn" id="bilingualTab-emergency" onclick="switchBilingualCategory('emergency')">🆘 Emergency & Health (मदद/स्वास्थ्य)</button>
+                        <button class="bilingual-tab-btn" id="bilingualTab-conversation" onclick="switchBilingualCategory('conversation')">💬 Common Daily Talk (रोज़मर्रा की बातें)</button>
+                        <button class="bilingual-tab-btn" id="bilingualTab-presentation" onclick="switchBilingualCategory('presentation')">🎯 Project Presentation (प्रस्तुति)</button>
+                    </div>
+
+                    <!-- Sentences & Words Dynamic Cards Grid -->
+                    <div class="sentences-grid" id="bilingualSentencesGrid">
+                        <!-- Populated dynamically by renderBilingualHub() in script.js -->
                     </div>
                 </div>
 
