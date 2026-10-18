@@ -173,7 +173,15 @@ window.speakWord = function(word) {
     setTimeout(() => {
         try {
             let utterance = new SpeechSynthesisUtterance(clean);
-            if (naturalVoice) utterance.voice = naturalVoice;
+            const isHindiText = /[\u0900-\u097F]/.test(clean) || activeSpeechLang === 'hi-IN';
+            if (isHindiText) {
+                utterance.lang = 'hi-IN';
+                const hiVoice = allAvailableVoices.find(v => v.lang.startsWith('hi') || v.name.includes('Hindi') || v.name.includes('Kalpana') || v.name.includes('Hemant') || v.name.includes('Swara') || v.name.includes('Madhur'));
+                if (hiVoice) utterance.voice = hiVoice;
+            } else {
+                utterance.lang = activeSpeechLang || 'en-IN';
+                if (naturalVoice) utterance.voice = naturalVoice;
+            }
             utterance.rate = 0.95;
             utterance.pitch = 1.0;
             utterance.volume = 1.0;
@@ -2412,6 +2420,17 @@ window.setLanguageMode = function(langCode) {
     }
     if (badge) badge.textContent = badgeText;
 
+    const micSub = document.getElementById('twowayMicSub');
+    if (micSub && !isTwoWayListening) {
+        if (langCode === 'hi-IN') {
+            micSub.textContent = 'हिन्दी में बोलें (Click to speak in Hindi)';
+        } else if (langCode === 'en-US') {
+            micSub.textContent = 'Click to speak in US English';
+        } else {
+            micSub.textContent = 'Click to speak in Hinglish or English';
+        }
+    }
+
     // If currently listening, seamlessly restart recognition with the new language
     if (twoWayRecognition && isTwoWayListening) {
         try { twoWayRecognition.abort(); } catch (e) {}
@@ -2459,37 +2478,58 @@ window.toggleQuickSpeechRecognition = function() {
 
 async function startTwoWayListening() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micSub = document.getElementById('twowayMicSub');
+    const meterValue = document.getElementById('audioMeterValue');
+    const meterFill = document.getElementById('audioMeterFill');
+
     if (!SpeechRec) {
+        if (micSub) micSub.textContent = '⚠️ Speech Recognition requires Google Chrome, Microsoft Edge, or Safari.';
+        if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Speech API not supported in this browser. Please open in Google Chrome or Edge.</span>';
         alert("Speech Recognition requires Google Chrome, Microsoft Edge, or Safari.\n\nYou can also type any word/sentence below or click the quick phrase buttons!");
         return;
     }
 
-    // Release any conflicting getUserMedia mic stream so SpeechRecognition has 100% clean hardware access
-    if (activeMicStream) {
-        try {
-            activeMicStream.getTracks().forEach(t => t.stop());
-            activeMicStream = null;
-        } catch (e) {}
-    }
-
     try {
         if (twoWayRecognition) {
-            try { twoWayRecognition.abort(); } catch (e) {}
+            try {
+                twoWayRecognition.onstart = null;
+                twoWayRecognition.onaudiostart = null;
+                twoWayRecognition.onsoundstart = null;
+                twoWayRecognition.onspeechstart = null;
+                twoWayRecognition.onresult = null;
+                twoWayRecognition.onspeechend = null;
+                twoWayRecognition.onsoundend = null;
+                twoWayRecognition.onerror = null;
+                twoWayRecognition.onend = null;
+                twoWayRecognition.abort();
+            } catch (e) {}
+            twoWayRecognition = null;
         }
+
         twoWayRecognition = getSpeechRecognitionInstance();
         if (!twoWayRecognition) return;
+
+        isTwoWayListening = true;
+        updateMicUI(true);
+
+        const langLabel = activeSpeechLang === 'hi-IN' ? 'हिन्दी (Hindi)' : 'English / Hinglish';
+        if (meterFill) {
+            meterFill.style.width = '20%';
+            meterFill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
+        }
+        if (meterValue) {
+            meterValue.innerHTML = `🟢 <strong style="color:#6ee7b7;">Microphone Active & Listening!</strong> (${langLabel})`;
+        }
 
         twoWayRecognition.onstart = function() {
             isTwoWayListening = true;
             updateMicUI(true);
-            const meterFill = document.getElementById('audioMeterFill');
-            const meterValue = document.getElementById('audioMeterValue');
-            if (meterFill) {
-                meterFill.style.width = '20%';
-                meterFill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
-            }
-            if (meterValue) {
-                meterValue.innerHTML = `🟢 <strong style="color:#6ee7b7;">Microphone Active & Listening!</strong> (Speak now in English or हिन्दी)`;
+            const mFill = document.getElementById('audioMeterFill');
+            const mVal = document.getElementById('audioMeterValue');
+            if (mFill) mFill.style.width = '25%';
+            if (mVal) {
+                const label = activeSpeechLang === 'hi-IN' ? 'हिन्दी में बोलिए...' : 'Listening in English/Hinglish...';
+                mVal.innerHTML = `🟢 <strong style="color:#6ee7b7;">Listening now!</strong> ${label}`;
             }
         };
 
@@ -2680,6 +2720,8 @@ async function startTwoWayListening() {
         console.warn("Error starting speech recognition:", err);
         isTwoWayListening = false;
         updateMicUI(false);
+        if (meterValue) meterValue.innerHTML = `<span style="color:#f87171;">⚠️ Could not start mic: ${escapeHtml(err.message || 'Check browser permissions')}</span>`;
+        if (micSub) micSub.textContent = 'Click to retry microphone';
     }
 }
 
