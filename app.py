@@ -438,6 +438,17 @@ def predict():
         
         best = top3[0] if top3 else {'letter': '?', 'confidence': 0, 'is_taught': False}
         
+        # When in 'sentence' (Sentences & Words) mode:
+        # If a whole word (e.g. water, food, hello, help, today, etc.) is in top3 with substantial probability,
+        # prioritize the word gesture over raw individual alphabet letters.
+        mode = data.get('mode', 'sentence')
+        if mode == 'sentence' and top3:
+            for cand in top3:
+                if len(cand['letter']) > 1 and cand['confidence'] >= 0.16:
+                    if cand['confidence'] >= best['confidence'] * 0.40:
+                        best = cand
+                        break
+        
         # Get landmark coordinates for frontend hand skeleton overlay
         landmarks_list = []
         for h in detected_hands:

@@ -89,6 +89,7 @@
                         <div class="prediction-display">
                             <div class="hologram-stage-ring"></div>
                             <div class="big-letter" id="currentLetter">?</div>
+                            <div class="big-letter-hindi" id="currentLetterHindi" style="display:none; font-size: 2.2rem; color: #a5b4fc; font-weight: 700; margin-top: 4px; text-shadow: 0 0 16px rgba(165,180,252,0.4); letter-spacing: 0.5px;"></div>
                             <div id="taughtBadge" style="display:none; margin: 4px auto 8px; background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #6ee7b7; padding: 3px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; width: fit-content; letter-spacing: 0.5px;">✨ Custom Taught Sign</div>
                             <div class="confidence-bar-container">
                                 <div class="confidence-bar" id="confidenceBar" style="width: 0%"></div>
@@ -172,11 +173,17 @@
                         </div>
 
                         <!-- Speech Settings & Status Bar -->
-                        <div class="sentence-status-bar">
+                        <div class="sentence-status-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                             <label class="auto-speak-toggle">
-                                <input type="checkbox" id="autoSpeakCheckbox">
-                                <span>🔊 Auto-speak on space / pause</span>
+                                <input type="checkbox" id="autoSpeakCheckbox" checked>
+                                <span>🔊 Auto-speak signs aloud</span>
                             </label>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">Text / Voice:</span>
+                                <button type="button" class="pill" id="signLangBtnHi" onclick="setSignOutputLang('hi-IN')" style="cursor:pointer; background:rgba(99,102,241,0.25); color:#c7d2fe; border:1px solid rgba(99,102,241,0.5); font-weight:700; padding:2px 8px; font-size:0.75rem;">🇮🇳 हिन्दी (Hindi)</button>
+                                <button type="button" class="pill" id="signLangBtnEn" onclick="setSignOutputLang('en-IN')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); font-weight:700; padding:2px 8px; font-size:0.75rem;">🇬🇧 English</button>
+                                <button type="button" class="pill" id="signLangBtnBi" onclick="setSignOutputLang('bilingual')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-secondary); border:1px solid var(--border); font-weight:700; padding:2px 8px; font-size:0.75rem;">🌐 Both</button>
+                            </div>
                             <span id="sentenceWordCount" style="color:var(--text-muted); font-size:0.85rem;">0 words</span>
                         </div>
 
@@ -236,17 +243,20 @@
                     <!-- Quick 1-Tap Chips for Tab 1 -->
                     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; align-items:center;">
                         <span style="font-size:0.75rem; color:#94a3b8; font-weight:600;">⚡ Quick Test:</span>
-                        <button class="phrase-chip" onclick="handleVoicePhrase('Hello')">👋 Hello</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Hello')">👋 Hello (नमस्ते)</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Water')">💧 Water (पानी)</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Food')">🍲 Food (खाना)</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Help')">🆘 Help (मदद)</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Thank you')">🙏 Thank you (धन्यवाद)</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Yes')">👍 Yes (हाँ)</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('No')">👎 No (नहीं)</button>
+                        <button class="phrase-chip" onclick="handleVoicePhrase('Today')">📅 Today (आज)</button>
                         <button class="phrase-chip" onclick="handleVoicePhrase('Everyone')">👥 Everyone</button>
-                        <button class="phrase-chip" onclick="handleVoicePhrase('Today')">📅 Today</button>
-                        <button class="phrase-chip" onclick="handleVoicePhrase('Our')">🤲 Our</button>
                         <button class="phrase-chip" onclick="handleVoicePhrase('Team')">🤝 Team</button>
-                        <button class="phrase-chip" onclick="handleVoicePhrase('Present')">🎁 Present</button>
                         <button class="phrase-chip" onclick="handleVoicePhrase('Indian')">🇮🇳 Indian</button>
                         <button class="phrase-chip" onclick="handleVoicePhrase('Sign')">👉 Sign</button>
                         <button class="phrase-chip" onclick="handleVoicePhrase('Language')">🗣️ Language</button>
                         <button class="phrase-chip" onclick="handleVoicePhrase('Translate')">🔄 Translate</button>
-                        <button class="phrase-chip" onclick="handleVoicePhrase('Thank you')">🙏 Thank you</button>
                     </div>
 
                     <!-- Quick Result Display -->
