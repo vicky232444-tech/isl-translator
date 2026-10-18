@@ -582,26 +582,22 @@ def retrain():
             if df.empty or 'label' not in df.columns:
                 return jsonify({'status': 'error', 'msg': 'Dataset is empty'})
             
-            # Balance dataset: For user-taught signs, generate multi-person geometric variations
-            # (hand sizes 88-112%, natural slants, finger proportions) so ANY user's hand is recognized!
+            # Ensure all labels are clean strings
+            df['label'] = df['label'].astype(str).str.strip().str.lower()
+            
+            # Balance dataset cleanly
             target_size = 220
             balanced_dfs = []
+            feature_cols = [c for c in df.columns if c != 'label']
             for label, group in df.groupby('label'):
                 if label in user_taught_signs:
                     if len(group) < target_size:
-                        feature_cols = [c for c in group.columns if c != 'label']
                         X_orig = group[feature_cols].values
-                        augmented_rows = []
                         needed = target_size - len(group)
-                        for i in range(needed):
-                            base_vec = X_orig[i % len(X_orig)]
-                            aug_vec = augment_landmark_vector(base_vec)
-                            augmented_rows.append(aug_vec)
-                        
-                        df_aug = pd.DataFrame(augmented_rows, columns=feature_cols)
+                        aug_list = [augment_landmark_vector(X_orig[i % len(X_orig)]) for i in range(needed)]
+                        df_aug = pd.DataFrame(aug_list, columns=feature_cols)
                         df_aug['label'] = label
-                        balanced_group = pd.concat([group, df_aug], ignore_index=True)
-                        balanced_dfs.append(balanced_group)
+                        balanced_dfs.append(pd.concat([group, df_aug], ignore_index=True))
                     else:
                         balanced_dfs.append(group.tail(target_size))
                 else:
@@ -610,30 +606,27 @@ def retrain():
                     else:
                         balanced_dfs.append(group)
             df_balanced = pd.concat(balanced_dfs, ignore_index=True)
-            
-            # Save clean balanced dataset back to disk
             df_balanced.to_csv("landmarks_dataset.csv", index=False)
             
-        # Train Random Forest OUTSIDE _file_lock so predict and capture requests are never blocked
-        X = df_balanced.drop("label", axis=1).values
+        # Train Random Forest OUTSIDE _file_lock so predict requests are never blocked
+        X = df_balanced[feature_cols].values
         y = df_balanced["label"].values
         
-        # Balanced Sample Weighting: 1.3x weight for user-taught signs without skewing baseline vocabulary
         sample_weights = np.array([1.3 if lbl in user_taught_signs else 1.0 for lbl in y])
         
-        # Ultra-fast, single-process, low-memory Random Forest (strictly n_jobs=1 to avoid Render 512MB RAM OOM crash)
-        clf = RandomForestClassifier(n_estimators=45, max_depth=18, min_samples_split=2, min_samples_leaf=1, n_jobs=1, random_state=42)
+        # Fast, robust Random Forest (30 trees, depth 16) - trains in < 3 seconds
+        clf = RandomForestClassifier(n_estimators=30, max_depth=16, min_samples_split=2, min_samples_leaf=1, n_jobs=2, random_state=42)
         clf.fit(X, y, sample_weight=sample_weights)
         
         with open('landmark_model.pkl', 'wb') as f:
             pickle.dump(clf, f)
             
-        labels = sorted(df_balanced['label'].unique())
+        labels = sorted(df_balanced['label'].unique().tolist())
         mapping = {str(i): lbl for i, lbl in enumerate(labels)}
         with open('landmark_labels.json', 'w') as f:
             json.dump({'labels': list(labels), 'mapping': mapping}, f)
                 
-        # Update in-memory models safely outside file lock
+        # Update in-memory models immediately
         load_models()
         
         # Trigger background auto-sync to GitHub for permanent cloud deployment (local development only)

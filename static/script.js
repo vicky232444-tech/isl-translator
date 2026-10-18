@@ -617,10 +617,14 @@ function renderTeachPreview() {
     teachAnimFrame = requestAnimationFrame(renderTeachPreview);
 }
 
-function openTeachModal() {
+async function openTeachModal() {
     if (!stream) {
-        alert("Please start the camera first!");
-        return;
+        try {
+            await startCamera();
+        } catch (e) {
+            alert("Please allow camera permission so you can record your hand sign!");
+            return;
+        }
     }
     isTeaching = true;
     document.getElementById('teachModal').style.display = 'flex';
@@ -2522,10 +2526,65 @@ const KNOWN_WORD_IMAGES = {
     'pani': '/static/words/water.jpg',
     'khana': '/static/words/food.jpg',
     'bhojan': '/static/words/food.jpg',
-    'kripya': '/static/words/please.jpg',
-    'kripaya': '/static/words/please.jpg',
     'madad': '/static/words/help.jpg',
-    'sahayata': '/static/words/help.jpg'
+    'sahayata': '/static/words/help.jpg',
+
+    // Essential Conversational & Daily Signs
+    'yes': '/static/words/yes.jpg',
+    'haan': '/static/words/yes.jpg',
+    'हाँ': '/static/words/yes.jpg',
+    'ha': '/static/words/yes.jpg',
+    'no': '/static/words/no.jpg',
+    'nahi': '/static/words/no.jpg',
+    'नहीं': '/static/words/no.jpg',
+    'na': '/static/words/no.jpg',
+    'sorry': '/static/words/sorry.jpg',
+    'maaf': '/static/words/sorry.jpg',
+    'माफ़': '/static/words/sorry.jpg',
+    'माफ': '/static/words/sorry.jpg',
+    'friend': '/static/words/friend.jpg',
+    'dost': '/static/words/friend.jpg',
+    'दोस्त': '/static/words/friend.jpg',
+    'mitra': '/static/words/friend.jpg',
+    'मित्र': '/static/words/friend.jpg',
+    'time': '/static/words/time.jpg',
+    'samay': '/static/words/time.jpg',
+    'समय': '/static/words/time.jpg',
+    'waqt': '/static/words/time.jpg',
+    'वक्त': '/static/words/time.jpg',
+    'stop': '/static/words/stop.jpg',
+    'ruko': '/static/words/stop.jpg',
+    'रुको': '/static/words/stop.jpg',
+    'rok': '/static/words/stop.jpg',
+    'love': '/static/words/love.jpg',
+    'pyar': '/static/words/love.jpg',
+    'प्यार': '/static/words/love.jpg',
+    'i love you': '/static/words/love.jpg',
+    'how are you': '/static/words/how_are_you.jpg',
+    'how are you?': '/static/words/how_are_you.jpg',
+    'aap kaise hain': '/static/words/how_are_you.jpg',
+    'आप कैसे हैं': '/static/words/how_are_you.jpg',
+    'good': '/static/words/good.jpg',
+    'accha': '/static/words/good.jpg',
+    'achha': '/static/words/good.jpg',
+    'अच्छा': '/static/words/good.jpg',
+    'bad': '/static/words/bad.jpg',
+    'bura': '/static/words/bad.jpg',
+    'kharab': '/static/words/bad.jpg',
+    'बुरा': '/static/words/bad.jpg',
+    'खराब': '/static/words/bad.jpg',
+    'doctor': '/static/words/doctor.jpg',
+    'chikitsak': '/static/words/doctor.jpg',
+    'डॉक्टर': '/static/words/doctor.jpg',
+    'hospital': '/static/words/hospital.jpg',
+    'aspatal': '/static/words/hospital.jpg',
+    'अस्पताल': '/static/words/hospital.jpg',
+    'name': '/static/words/name.jpg',
+    'naam': '/static/words/name.jpg',
+    'नाम': '/static/words/name.jpg',
+    'good morning': '/static/words/good_morning.jpg',
+    'suprabhat': '/static/words/good_morning.jpg',
+    'सुप्रभात': '/static/words/good_morning.jpg'
 };
 
 // Push-to-Talk (Hold-to-Speak) Handler
@@ -2648,8 +2707,7 @@ function getSpeechRecognitionInstance() {
     if (!SpeechRec) return null;
     try {
         const rec = new SpeechRec();
-        const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-        rec.continuous = !isMobileDevice; // Continuous on desktop, discrete auto-restarting on mobile
+        rec.continuous = false; // Discrete recognition with rapid onend auto-restart prevents silent Chrome stalls
         rec.interimResults = true; // Live transcription as words are spoken
         rec.maxAlternatives = 1;
         rec.lang = activeSpeechLang || 'en-IN';
@@ -2703,78 +2761,19 @@ async function startTwoWayListening() {
         return;
     }
 
-    // 1. Explicitly prompt user for physical microphone access & start live audio decibel meter
-    try {
-        if (!activeMicAudioStream) {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                activeMicAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            }
-        }
-    } catch (permErr) {
-        console.warn("Microphone hardware access notice:", permErr);
-        isTwoWayListening = false;
-        updateMicUI(false);
-        if (meterValue) {
-            meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Microphone permission denied. Click lock/mic icon in browser address bar to Allow.</span>';
-        }
-        if (quickStatus) {
-            quickStatus.style.display = 'inline-block';
-            quickStatus.textContent = '⚠️ Mic permission denied. Allow in address bar';
-        }
-        alert("Microphone permission was not allowed.\n\nPlease click the lock or camera icon in your browser address bar and set Microphone to 'Allow', then click Speak again.");
-        return;
-    }
-
-    // 2. Setup real-time Web Audio Analyser for live visual feedback
+    // Release any lingering getUserMedia stream so SpeechRecognition gets exclusive access to hardware mic
     if (activeMicAudioStream) {
         try {
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (AudioContextClass) {
-                if (!activeAudioCtx || activeAudioCtx.state === 'closed') {
-                    activeAudioCtx = new AudioContextClass();
-                }
-                if (activeAudioCtx.state === 'suspended') {
-                    await activeAudioCtx.resume();
-                }
-                const source = activeAudioCtx.createMediaStreamSource(activeMicAudioStream);
-                activeAudioAnalyser = activeAudioCtx.createAnalyser();
-                activeAudioAnalyser.fftSize = 256;
-                source.connect(activeAudioAnalyser);
-
-                const dataArray = new Uint8Array(activeAudioAnalyser.frequencyBinCount);
-                const waveAnim = document.getElementById('soundWaveAnim');
-
-                function renderLiveMicMeter() {
-                    if (!isTwoWayListening) return;
-                    activeAudioAnalyser.getByteFrequencyData(dataArray);
-                    let sum = 0;
-                    for (let i = 0; i < dataArray.length; i++) {
-                        sum += dataArray[i];
-                    }
-                    const avg = sum / dataArray.length;
-                    const pct = Math.min(100, Math.round((avg / 64) * 100));
-                    const fill = document.getElementById('audioMeterFill');
-                    if (fill) {
-                        fill.style.width = Math.max(12, pct) + '%';
-                        if (pct > 22) {
-                            fill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
-                            if (waveAnim) waveAnim.style.display = 'flex';
-                        } else {
-                            fill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
-                            if (waveAnim) waveAnim.style.display = 'none';
-                        }
-                    }
-                    activeAudioAnimFrame = requestAnimationFrame(renderLiveMicMeter);
-                }
-                if (activeAudioAnimFrame) cancelAnimationFrame(activeAudioAnimFrame);
-                renderLiveMicMeter();
-            }
-        } catch (audioErr) {
-            console.warn("Live audio meter init notice:", audioErr);
-        }
+            activeMicAudioStream.getTracks().forEach(t => t.stop());
+        } catch (e) {}
+        activeMicAudioStream = null;
+    }
+    if (activeAudioCtx) {
+        try { activeAudioCtx.close(); } catch (e) {}
+        activeAudioCtx = null;
     }
 
-    // 3. Initialize SpeechRecognition engine
+    // Initialize SpeechRecognition engine
     try {
         if (twoWayRecognition) {
             try {
@@ -2800,7 +2799,7 @@ async function startTwoWayListening() {
 
         const langLabel = activeSpeechLang === 'hi-IN' ? 'हिन्दी (Hindi)' : 'English / Hinglish';
         if (meterFill) {
-            meterFill.style.width = '20%';
+            meterFill.style.width = '25%';
             meterFill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
         }
         if (meterValue) {
@@ -2815,26 +2814,43 @@ async function startTwoWayListening() {
                 const label = activeSpeechLang === 'hi-IN' ? 'हिन्दी में बोलिए...' : 'Listening in English/Hinglish...';
                 mVal.innerHTML = `🟢 <strong style="color:#6ee7b7;">Listening now!</strong> ${label}`;
             }
+            if (meterFill) {
+                meterFill.style.width = '35%';
+                meterFill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
+            }
         };
 
         twoWayRecognition.onaudiostart = function() {
             const mVal = document.getElementById('audioMeterValue');
-            if (mVal) mVal.textContent = '👂 Hardware audio capturing... Speak into your mic!';
+            if (mVal) mVal.textContent = '👂 Hardware mic active... Speak clearly into your mic!';
         };
 
         twoWayRecognition.onsoundstart = function() {
-            const mVal = document.getElementById('audioMeterValue');
-            if (mVal) mVal.innerHTML = `🔊 <strong style="color:#6ee7b7;">Sound detected!</strong> Listening...`;
+            if (meterFill) {
+                meterFill.style.width = '65%';
+                meterFill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
+            }
+            const waveAnim = document.getElementById('soundWaveAnim');
+            if (waveAnim) waveAnim.style.display = 'flex';
         };
 
         twoWayRecognition.onspeechstart = function() {
+            if (meterFill) {
+                meterFill.style.width = '95%';
+                meterFill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
+            }
             const mVal = document.getElementById('audioMeterValue');
             if (mVal) mVal.innerHTML = `🎙️ <strong style="color:#6ee7b7;">Hearing speech!</strong> (बोलते रहिए...)`;
+            const waveAnim = document.getElementById('soundWaveAnim');
+            if (waveAnim) waveAnim.style.display = 'flex';
         };
 
         twoWayRecognition.onspeechend = function() {
+            if (meterFill) meterFill.style.width = '20%';
             const mVal = document.getElementById('audioMeterValue');
             if (mVal) mVal.textContent = '⏳ Processing words...';
+            const waveAnim = document.getElementById('soundWaveAnim');
+            if (waveAnim) waveAnim.style.display = 'none';
         };
 
         twoWayRecognition.onresult = function(event) {
@@ -2855,7 +2871,7 @@ async function startTwoWayListening() {
                 }
             }
 
-            const liveSpoken = (interimTranscript || finalTranscript).trim();
+            const liveSpoken = (finalTranscript || interimTranscript).trim();
             if (!liveSpoken) return;
 
             const spokenTextEl = document.getElementById('twowaySpokenText');
@@ -2871,10 +2887,10 @@ async function startTwoWayListening() {
 
             const qStatus = document.getElementById('quickMicStatusPill');
             if (qStatus) {
-                qStatus.textContent = `✅ Heard: "${liveSpoken.substring(0, 20)}"`;
+                qStatus.textContent = `✅ Heard: "${liveSpoken.substring(0, 24)}"`;
             }
 
-            // Trailing Silence VAD: Auto-commit spoken speech after 800ms of silence
+            // Trailing Silence VAD: Auto-commit spoken speech after 750ms of silence
             lastInterimTranscript = liveSpoken;
             if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
             vadSilenceTimer = setTimeout(() => {
@@ -2883,7 +2899,7 @@ async function startTwoWayListening() {
                     lastInterimTranscript = "";
                     processSpokenMessage(committed, 'voice-vad');
                 }
-            }, 800);
+            }, 750);
 
             if (finalTranscript.trim()) {
                 if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
@@ -2899,15 +2915,11 @@ async function startTwoWayListening() {
             const quickStatus = document.getElementById('quickMicStatusPill');
 
             if (event.error === 'no-speech') {
-                if (micSub) micSub.textContent = activeSpeechLang === 'hi-IN' ? 'सुन रहा हूँ... साफ़ आवाज़ में बोलिए' : 'Listening... Speak clearly';
                 if (meterValue) meterValue.textContent = '👂 Waiting for voice... Speak clearly into microphone';
                 return;
             }
             if (event.error === 'audio-capture') {
-                stopTwoWayListening();
-                if (micSub) micSub.textContent = '⚠️ Mic busy or not detected.';
-                if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Microphone busy or not found. Check system mic.</span>';
-                if (quickStatus) quickStatus.textContent = '⚠️ Mic busy or not found';
+                if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Audio device reset, reconnecting...</span>';
                 return;
             }
             if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -2918,37 +2930,25 @@ async function startTwoWayListening() {
                 return;
             }
             if (event.error === 'network') {
-                // If hi-IN fails due to network/Google server timeout, fall back to en-IN (Hinglish)
-                if (activeSpeechLang === 'hi-IN') {
-                    console.warn("Hindi speech server network timeout, auto-switching to Hinglish/English fallback");
-                    if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Cloud Hindi voice offline. Switched to Hinglish mode...</span>';
-                    setLanguageMode('en-IN');
-                } else {
-                    if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Speech server reconnecting... Please speak again.</span>';
-                }
-                stopTwoWayListening();
-                setTimeout(() => {
-                    startTwoWayListening();
-                }, 850);
-                return;
-            }
-            if (event.error === 'language-not-supported') {
-                setLanguageMode('en-IN');
-                stopTwoWayListening();
-                setTimeout(() => {
-                    startTwoWayListening();
-                }, 300);
+                if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Speech service reconnecting...</span>';
                 return;
             }
         };
 
         twoWayRecognition.onend = function() {
+            const waveAnim = document.getElementById('soundWaveAnim');
+            if (waveAnim) waveAnim.style.display = 'none';
             if (isTwoWayListening) {
-                // Auto-restart to maintain continuous listening
+                // Auto-restart immediately to maintain continuous responsive listening
                 setTimeout(() => {
-                    if (isTwoWayListening && twoWayRecognition) {
+                    if (isTwoWayListening) {
                         try {
-                            twoWayRecognition.start();
+                            if (twoWayRecognition) {
+                                twoWayRecognition.start();
+                            } else {
+                                twoWayRecognition = getSpeechRecognitionInstance();
+                                if (twoWayRecognition) twoWayRecognition.start();
+                            }
                         } catch (e) {
                             try {
                                 twoWayRecognition = getSpeechRecognitionInstance();
@@ -2956,7 +2956,7 @@ async function startTwoWayListening() {
                             } catch (err2) {}
                         }
                     }
-                }, 220);
+                }, 120);
             } else {
                 updateMicUI(false);
             }
@@ -3065,7 +3065,7 @@ window.processSpokenMessage = function(rawText, source = 'voice') {
     let matchedWordObj = null;
     let matchedKey = null;
 
-    // Check full phrase first (e.g. "thank you", "help me", "सब लोग")
+    // Check full phrase first (e.g. "thank you", "help me", "how are you", "आप कैसे हैं")
     const fullNormalized = cleanText.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
     if (KNOWN_WORD_IMAGES[fullNormalized]) {
         matchedKey = fullNormalized;
@@ -3093,26 +3093,31 @@ window.processSpokenMessage = function(rawText, source = 'voice') {
                    iTranslit.includes(matchedKey);
         });
     }
-    if (!matchedWordObj && words.length > 0) {
-        const firstLower = words[0].toLowerCase();
+
+    // If not matched yet, search across full phrase in DAILY_ISL_WORDS
+    if (!matchedWordObj) {
         matchedWordObj = DAILY_ISL_WORDS.find(item => {
             const iWord = item.word.toLowerCase();
             const iHindi = (item.hindi || '').toLowerCase();
             const iTranslit = (item.translit || '').toLowerCase();
-            return iWord.includes(firstLower) || iHindi.includes(firstLower) || iTranslit.includes(firstLower);
+            return fullNormalized.includes(iWord) || iWord.includes(fullNormalized) ||
+                   fullNormalized.includes(iHindi) || iHindi.includes(fullNormalized) ||
+                   fullNormalized.includes(iTranslit) || iTranslit.includes(fullNormalized);
         });
+        if (matchedWordObj && !matchedKey) {
+            matchedKey = matchedWordObj.word.toLowerCase();
+        }
     }
 
     // Lookup in DAILY_ISL_SENTENCES (if full sentence or conversational phrase was spoken)
     if (!matchedWordObj && typeof DAILY_ISL_SENTENCES !== 'undefined' && Array.isArray(DAILY_ISL_SENTENCES)) {
-        const fullLower = cleanText.toLowerCase();
         const sentenceMatch = DAILY_ISL_SENTENCES.find(s => {
             const sEn = (s.english || '').toLowerCase();
             const sHi = (s.hindi || '').toLowerCase();
             const sTr = (s.translit || '').toLowerCase();
-            return fullLower.includes(sEn) || sEn.includes(fullLower) ||
-                   fullLower.includes(sHi) || sHi.includes(fullLower) ||
-                   fullLower.includes(sTr) || sTr.includes(fullLower);
+            return fullNormalized.includes(sEn) || sEn.includes(fullNormalized) ||
+                   fullNormalized.includes(sHi) || sHi.includes(fullNormalized) ||
+                   fullNormalized.includes(sTr) || sTr.includes(fullNormalized);
         });
         if (sentenceMatch) {
             matchedWordObj = {
@@ -3125,6 +3130,10 @@ window.processSpokenMessage = function(rawText, source = 'voice') {
             };
             matchedKey = sentenceMatch.english.toLowerCase();
         }
+    }
+
+    if (matchedWordObj && !matchedKey) {
+        matchedKey = matchedWordObj.word.toLowerCase();
     }
 
     currentActiveWord = matchedKey || (words[0] ? words[0] : cleanText);
@@ -3153,7 +3162,7 @@ function updateWordSignDisplay(matchedKey, matchedWordObj, fallbackWord) {
     const signIcon = document.getElementById('signIcon');
     const twowayHindiMeta = document.getElementById('twowayHindiMeta');
 
-    const displayWord = (matchedWordObj ? matchedWordObj.word : (matchedKey || fallbackWord)).toUpperCase();
+    const displayWord = (matchedWordObj ? matchedWordObj.word : (matchedKey || fallbackWord || "HELLO")).toUpperCase();
     const hindiText = matchedWordObj ? matchedWordObj.hindi : "";
     const descText = matchedWordObj ? matchedWordObj.gesture : `Hand sign spelled out using standard Indian Sign Language (ISL) fingerspelling.`;
     const iconText = matchedWordObj ? matchedWordObj.icon : "✋";
@@ -3175,25 +3184,26 @@ function updateWordSignDisplay(matchedKey, matchedWordObj, fallbackWord) {
         }
     }
 
-    // Set Image: Dedicated word crop or first letter fingerspell
+    // Set Image: Dedicated word sign or clean fingerspelled character
     if (wordSignImg) {
-        const imagePath = KNOWN_WORD_IMAGES[matchedKey] || 
-                          (fallbackWord && KNOWN_WORD_IMAGES[fallbackWord.toLowerCase()]);
+        const directKey = matchedKey ? matchedKey.toLowerCase().trim() : '';
+        const objWord = matchedWordObj ? matchedWordObj.word.toLowerCase().trim() : '';
+        const imagePath = KNOWN_WORD_IMAGES[directKey] || 
+                          KNOWN_WORD_IMAGES[objWord] ||
+                          (fallbackWord && KNOWN_WORD_IMAGES[fallbackWord.toLowerCase().trim()]);
         if (imagePath) {
             wordSignImg.src = imagePath;
             wordSignImg.style.maxHeight = '240px';
         } else {
-            // Use first letter fingerspelling image as fallback graphic
-            let firstChar = fallbackWord ? fallbackWord.charAt(0).toLowerCase() : 'h';
-            if (/[\u0900-\u097F]/.test(firstChar)) {
-                const translit = transliterateHindi(firstChar);
-                firstChar = translit.charAt(0).toLowerCase();
+            // Use clean transliterated first letter fingerspelling image as fallback graphic
+            let cleanFallback = (fallbackWord || displayWord || 'H').trim();
+            if (/[\u0900-\u097F]/.test(cleanFallback)) {
+                cleanFallback = transliterateHindi(cleanFallback);
             }
-            if ((firstChar >= 'a' && firstChar <= 'z') || (firstChar >= '0' && firstChar <= '9')) {
-                wordSignImg.src = `/static/dict/${firstChar}.jpg`;
-            } else {
-                wordSignImg.src = `/static/words/hello.jpg`;
-            }
+            cleanFallback = cleanFallback.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const firstChar = cleanFallback.charAt(0).toLowerCase() || 'h';
+            wordSignImg.src = `/static/dict/${firstChar}.jpg`;
+            wordSignImg.style.maxHeight = '240px';
         }
     }
 }
@@ -3432,11 +3442,13 @@ function updateQuickTwoWayResult(phrase, matchedKey, matchedWordObj) {
     const hindiBadge = document.getElementById('quickHindiBadge');
     const descEl = document.getElementById('quickGestureDesc');
     const signImg = document.getElementById('quickSignImg');
+    const captionEl = document.getElementById('quickSignCaption');
 
     if (!card) return;
     card.style.display = 'block';
 
-    if (spokenWordEl) spokenWordEl.textContent = phrase.toUpperCase();
+    const displayTitle = (matchedWordObj ? matchedWordObj.word : (matchedKey || phrase)).toUpperCase();
+    if (spokenWordEl) spokenWordEl.textContent = displayTitle;
 
     const hindiText = matchedWordObj ? matchedWordObj.hindi : "";
     if (hindiBadge) {
@@ -3449,16 +3461,32 @@ function updateQuickTwoWayResult(phrase, matchedKey, matchedWordObj) {
     }
 
     if (descEl) {
-        descEl.textContent = matchedWordObj ? matchedWordObj.gesture : `Spelled out with Indian Sign Language (ISL) hand signs.`;
+        descEl.textContent = matchedWordObj ? matchedWordObj.gesture : `Hand sign spelled out using standard Indian Sign Language (ISL) fingerspelling.`;
     }
 
     if (signImg) {
-        const imgPath = KNOWN_WORD_IMAGES[matchedKey] || (matchedKey && `/static/words/${matchedKey}.jpg`);
+        const directKey = matchedKey ? matchedKey.toLowerCase().trim() : '';
+        const objWord = matchedWordObj ? matchedWordObj.word.toLowerCase().trim() : '';
+        const imgPath = KNOWN_WORD_IMAGES[directKey] || KNOWN_WORD_IMAGES[objWord];
         if (imgPath) {
             signImg.src = imgPath;
+            if (captionEl) {
+                captionEl.textContent = `🟢 Official ISL Sign: ${displayTitle}`;
+                captionEl.style.color = '#6ee7b7';
+            }
         } else {
-            const first = phrase.trim().charAt(0).toLowerCase();
-            signImg.src = `/static/dict/${first}.jpg`;
+            // Transliterate Devanagari Hindi to English letters for fingerspelling
+            let cleanPhrase = phrase.trim();
+            if (/[\u0900-\u097F]/.test(cleanPhrase)) {
+                cleanPhrase = transliterateHindi(cleanPhrase);
+            }
+            cleanPhrase = cleanPhrase.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const firstLetter = cleanPhrase.charAt(0).toLowerCase() || 'h';
+            signImg.src = `/static/dict/${firstLetter}.jpg`;
+            if (captionEl) {
+                captionEl.textContent = `🔤 Fingerspelling: "${cleanPhrase}" (Letter ${firstLetter.toUpperCase()})`;
+                captionEl.style.color = '#c7d2fe';
+            }
         }
     }
 }
