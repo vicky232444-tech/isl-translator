@@ -25,6 +25,9 @@ let stableLetter = "";
 let stableCount = 0;
 const STABLE_THRESHOLD = 4;
 let lastAddedLetter = "";
+let lastCommittedSign = "";
+let lastCommitTime = 0;
+let noHandFrames = 0;
 
 // ===== NATURAL HUMAN VOICE ENGINE (Web Speech API) =====
 let speechSynth = window.speechSynthesis;
@@ -488,28 +491,38 @@ async function captureAndPredict() {
 function updateUI(data) {
     if (data.error) return;
 
-    // Instantly clear ghost structure if no valid hand detected
     const taughtBadgeEl = document.getElementById('taughtBadge');
+
+    // Handle absent hand or unconfident random noise with debounced decay
     if (!data.hand_detected || data.letter === '?') {
-        currentLetterEl.textContent = '?';
-        currentLetterEl.style.fontSize = '7.5rem';
-        currentLetterEl.style.color = 'var(--text-primary)';
-        if (taughtBadgeEl) taughtBadgeEl.style.display = 'none';
-        confidenceEl.textContent = '0';
-        confidenceBar.style.width = '0%';
-        stableLetter = "";
-        stableCount = 0;
-        lastAddedLetter = "";
-        if (pauseSpeechTimer) {
-            clearTimeout(pauseSpeechTimer);
-            pauseSpeechTimer = null;
+        noHandFrames++;
+        if (noHandFrames >= 3) {
+            currentLetterEl.textContent = '?';
+            currentLetterEl.style.fontSize = '7.5rem';
+            currentLetterEl.style.color = 'var(--text-primary)';
+            if (taughtBadgeEl) taughtBadgeEl.style.display = 'none';
+            confidenceEl.textContent = '0';
+            confidenceBar.style.width = '0%';
+            stableLetter = "";
+            stableCount = 0;
+            lastCommittedSign = ""; // Hand lowered: reset commit lock so next sign can trigger
+            if (pauseSpeechTimer) {
+                clearTimeout(pauseSpeechTimer);
+                pauseSpeechTimer = null;
+            }
+            autoTypeStatus.textContent = 'Position hand clearly in camera to sign...';
+            autoTypeStatus.style.color = 'var(--text-muted)';
+            drawLandmarks([]);
+        } else {
+            // Single-frame jitter: smoothly decay progress instead of wiping it immediately
+            if (stableCount > 0) {
+                stableCount--;
+            }
         }
-        autoTypeStatus.textContent = 'Position hand clearly in camera to sign...';
-        autoTypeStatus.style.color = 'var(--text-muted)';
-        drawLandmarks([]);
         return;
     }
 
+    noHandFrames = 0;
     const conf = Math.round(data.confidence * 100);
     const rawSign = (data.letter || '').toLowerCase();
     const displaySign = rawSign.replace(/_/g, ' ').toUpperCase();
@@ -534,7 +547,7 @@ function updateUI(data) {
     confidenceEl.textContent = conf;
     confidenceBar.style.width = `${conf}%`;
 
-    if (conf >= 65) {
+    if (conf >= 60) {
         confidenceBar.style.background = 'var(--accent-green)';
         currentLetterEl.style.color = 'var(--accent-green)';
     } else if (conf >= 40) {
@@ -547,20 +560,23 @@ function updateUI(data) {
 
     drawLandmarks(data.landmarks);
 
-    // Smart Auto-Type: Strict debouncing (requires deliberate, steady sign hold to eliminate random background noise)
+    // Smart Auto-Type: Adaptive debouncing with smooth decay and responsive word locking
     const isWord = displaySign.length > 1;
-    const requiredConf = isWord ? 68 : 62;
-    const targetFrames = isWord ? 8 : 6;
+    // Words are multi-syllable gestures: 48% calibrated confidence is decisive in a 60-class model
+    const requiredConf = isWord ? 48 : 55;
+    // Fast lock: 4 frames (~0.25-0.35s) for whole words, 5 frames for letters
+    const targetFrames = isWord ? 4 : 5;
 
     if (conf >= requiredConf) {
         let signKey = displaySign;
         if (signKey === stableLetter) {
-            stableCount++;
+            stableCount = Math.min(targetFrames, stableCount + 1);
             let progress = Math.min(100, Math.round((stableCount / targetFrames) * 100));
-            autoTypeStatus.textContent = `⚡ Confirming '${displaySign}'... ${progress}%`;
-            autoTypeStatus.style.color = 'var(--accent-blue)';
             
-            if (stableCount >= targetFrames && signKey !== lastAddedLetter) {
+            const now = Date.now();
+            const isRecentlyCommitted = (lastCommittedSign === signKey && (now - lastCommitTime < 1400));
+
+            if (stableCount >= targetFrames && !isRecentlyCommitted) {
                 if (isWord) {
                     // Full word! Insert whole phrase
                     insertQuickPhrase(displaySign);
@@ -574,23 +590,35 @@ function updateUI(data) {
                         }
                     }
                 }
-                lastAddedLetter = signKey;
+                lastCommittedSign = signKey;
+                lastCommitTime = now;
                 autoTypeStatus.textContent = `✅ Confirmed '${displaySign}'!`;
                 autoTypeStatus.style.color = 'var(--accent-green)';
+            } else if (isRecentlyCommitted) {
+                autoTypeStatus.textContent = `✅ Confirmed '${displaySign}'! (Change sign or lower hand)`;
+                autoTypeStatus.style.color = 'var(--accent-green)';
+            } else {
+                autoTypeStatus.textContent = `⚡ Confirming '${displaySign}'... ${progress}%`;
+                autoTypeStatus.style.color = 'var(--accent-blue)';
             }
         } else {
             stableLetter = signKey;
             stableCount = 1;
-            lastAddedLetter = ""; // Reset so new letter can type once held
             autoTypeStatus.textContent = `⚡ Recognizing '${displaySign}' (${conf}%)...`;
             autoTypeStatus.style.color = 'var(--accent-blue)';
         }
     } else {
-        stableLetter = "";
-        stableCount = 0;
-        lastAddedLetter = "";
-        autoTypeStatus.textContent = 'Hold steady to confirm...';
-        autoTypeStatus.style.color = 'var(--text-muted)';
+        // Graceful decay: single frame jitter or confidence dip won't wipe out progress!
+        if (stableCount > 0) {
+            stableCount--;
+            let progress = Math.min(100, Math.round((stableCount / targetFrames) * 100));
+            autoTypeStatus.textContent = `⚡ Confirming '${stableLetter}'... ${progress}%`;
+            autoTypeStatus.style.color = 'var(--accent-blue)';
+        } else {
+            stableLetter = "";
+            autoTypeStatus.textContent = 'Hold steady to confirm...';
+            autoTypeStatus.style.color = 'var(--text-muted)';
+        }
     }
 }
 

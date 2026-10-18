@@ -129,7 +129,7 @@ class UniversalHandDetector:
                     static_image_mode=True,
                     max_num_hands=2,
                     model_complexity=1,
-                    min_detection_confidence=0.58
+                    min_detection_confidence=0.48
                 )
                 self.mode = 'legacy'
                 print("[MediaPipe] Initialized with Legacy Solutions API.")
@@ -155,8 +155,8 @@ class UniversalHandDetector:
             options = mp_vision.HandLandmarkerOptions(
                 base_options=base_options,
                 num_hands=2,
-                min_hand_detection_confidence=0.58,
-                min_tracking_confidence=0.58
+                min_hand_detection_confidence=0.48,
+                min_tracking_confidence=0.48
             )
             self.detector = mp_vision.HandLandmarker.create_from_options(options)
             self.mode = 'tasks'
@@ -201,14 +201,14 @@ def is_valid_hand(hand_landmarks):
     ys = [lm.y for lm in hand_landmarks]
     span_x = max(xs) - min(xs)
     span_y = max(ys) - min(ys)
-    # Reject micro-noise or tiny artifact clusters (must span at least 7.5% of width and height)
-    if span_x < 0.075 or span_y < 0.075:
+    # Reject micro-noise or tiny artifact clusters (relaxed to reliably capture fists, curled signs, and normal sitting distances)
+    if span_x < 0.045 or span_y < 0.045:
         return False
-    if (span_x * span_y) < 0.007:
+    if (span_x * span_y) < 0.003:
         return False
     # Palm length check: distance from wrist (0) to middle finger base (9)
     palm_len = np.hypot(hand_landmarks[9].x - hand_landmarks[0].x, hand_landmarks[9].y - hand_landmarks[0].y)
-    if palm_len < 0.04:
+    if palm_len < 0.025:
         return False
     return True
 
@@ -256,12 +256,13 @@ def normalize_two_hands(h1, h2=None):
         normalized.extend([x_shifted[i] / max_val, y_shifted[i] / max_val])
     return normalized
 
-def augment_landmark_vector(vec_84, scale_range=(0.88, 1.12), angle_deg_range=(-8, 8), noise_sigma=0.012):
+def augment_landmark_vector(vec_84, scale_range=(0.88, 1.12), angle_deg_range=(-8, 8), noise_sigma=0.012, flip_x=False):
     """
     Synthesizes diverse hand geometry variations while preserving critical gesture angles:
     - Scale: 88% to 112% (simulates smaller/larger hand sizes of different people)
     - Rotation: -8 to +8 deg (preserves clean separation between upright vs slanted hands)
     - Knuckle/finger jitter: Gaussian noise (simulates different finger proportions)
+    - Horizontal Reflection (flip_x): Ambidextrous & webcam mirror invariance
     """
     coords = np.array(vec_84, dtype=np.float32).reshape(-1, 2)
     scale = np.random.uniform(scale_range[0], scale_range[1])
@@ -285,6 +286,9 @@ def augment_landmark_vector(vec_84, scale_range=(0.88, 1.12), angle_deg_range=(-
         h2_aug = h2.copy()
         
     aug_coords = np.vstack([h1_aug, h2_aug])
+    if flip_x:
+        aug_coords[:, 0] = -aug_coords[:, 0]
+        
     max_val = np.max(np.abs(aug_coords))
     if max_val > 0:
         aug_coords = aug_coords / max_val
@@ -398,7 +402,7 @@ def predict():
         raw_confidence = float(adjusted_proba[top1_raw_idx])
 
         # If the model itself is not confident, this is not an ISL sign (suppress random noise)
-        if raw_confidence < 0.22:
+        if raw_confidence < 0.18:
             landmarks_list = [[{'x': lm.x, 'y': lm.y} for lm in h] for h in detected_hands]
             return jsonify({
                 'letter': '?',
@@ -537,10 +541,13 @@ def capture():
         features = normalize_two_hands(h1, h2)
         
         # Multi-person generalization: augment each frame with 3 diverse variations
-        # (different hand scale sizes, hand slants, and knuckle morphology)
-        augmented_variants = [features]
-        for _ in range(3):
-            augmented_variants.append(augment_landmark_vector(features))
+        # including ambidextrous horizontal mirroring (works for both left/right hands and mirrored webcams)
+        augmented_variants = [
+            features,
+            augment_landmark_vector(features, flip_x=False),
+            augment_landmark_vector(features, flip_x=True),
+            augment_landmark_vector(features, flip_x=True)
+        ]
         
         # Save custom taught sign to user_taught_signs.json so it's prioritized across devices
         if label not in user_taught_signs:
@@ -594,7 +601,7 @@ def retrain():
                     if len(group) < target_size:
                         X_orig = group[feature_cols].values
                         needed = target_size - len(group)
-                        aug_list = [augment_landmark_vector(X_orig[i % len(X_orig)]) for i in range(needed)]
+                        aug_list = [augment_landmark_vector(X_orig[i % len(X_orig)], flip_x=(i % 2 == 1)) for i in range(needed)]
                         df_aug = pd.DataFrame(aug_list, columns=feature_cols)
                         df_aug['label'] = label
                         balanced_dfs.append(pd.concat([group, df_aug], ignore_index=True))
