@@ -1,0 +1,18 @@
+{
+  "id": "brsdincer/indian-sign-language-isl-prediction-creation",
+  "id_no": 17454032,
+  "title": "Indian Sign Language(ISL)/Prediction&Creation",
+  "code_file": "indian-sign-language-isl-prediction-creation.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": false,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "prathumarikeri/indian-sign-language-isl"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

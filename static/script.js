@@ -1117,6 +1117,80 @@ document.getElementById('clearBtn').addEventListener('click', () => {
 const alphabet = 'abcdefghijklmnopqrstuvwxyz'.split('');
 
 const DAILY_ISL_WORDS = [
+    // ISL Numbers 1-9 (Indian Sign Language Dataset)
+    {
+        word: "1",
+        hindi: "एक (One)",
+        translit: "ek",
+        icon: "1️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Index finger raised vertically with other fingers curled into palm, held at chest level facing inward/forward."
+    },
+    {
+        word: "2",
+        hindi: "दो (Two)",
+        translit: "do",
+        icon: "2️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Index and middle fingers raised upright in a V-formation, thumb holding down remaining fingers."
+    },
+    {
+        word: "3",
+        hindi: "तीन (Three)",
+        translit: "teen",
+        icon: "3️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Thumb, index, and middle fingers extended outward while ring and pinky fingers are folded."
+    },
+    {
+        word: "4",
+        hindi: "चार (Four)",
+        translit: "chaar",
+        icon: "4️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Four fingers (index, middle, ring, pinky) extended upward in parallel, thumb folded across palm."
+    },
+    {
+        word: "5",
+        hindi: "पाँच (Five)",
+        translit: "paanch",
+        icon: "5️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "All five fingers fully spread and extended open with palm facing forward."
+    },
+    {
+        word: "6",
+        hindi: "छह (Six)",
+        translit: "chhah",
+        icon: "6️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Thumb tip connects with pinky tip while index, middle, and ring fingers remain upright."
+    },
+    {
+        word: "7",
+        hindi: "सात (Seven)",
+        translit: "saat",
+        icon: "7️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Thumb tip connects with ring finger tip while index, middle, and pinky remain upright."
+    },
+    {
+        word: "8",
+        hindi: "आठ (Eight)",
+        translit: "aath",
+        icon: "8️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Thumb tip connects with middle finger tip while index, ring, and pinky remain upright."
+    },
+    {
+        word: "9",
+        hindi: "नौ (Nine)",
+        translit: "nau",
+        icon: "9️⃣",
+        category: "Numbers (संख्याएँ 1-9)",
+        gesture: "Thumb tip connects with index finger tip forming an 'O' circle while middle, ring, and pinky remain upright."
+    },
+
     {
         word: "HELLO",
         hindi: "नमस्ते / हेलो",
@@ -1505,6 +1579,80 @@ const DAILY_ISL_WORDS = [
 
 // Comprehensive Bilingual Daily ISL Sentences Dataset (English + Hindi + Hinglish)
 const DAILY_ISL_SENTENCES = [
+    // 0. NUMBERS & COUNTING (संख्याएँ 1-9) - From Kaggle Indian Sign Language Dataset
+    {
+        category: "numbers",
+        en: "Number 1 (One)",
+        hi: "संख्या 1 (एक)",
+        hinglish: "Ek (1)",
+        key: "1",
+        gesture: "Raise index finger vertically with palm facing backward/inward at chest level."
+    },
+    {
+        category: "numbers",
+        en: "Number 2 (Two)",
+        hi: "संख्या 2 (दो)",
+        hinglish: "Do (2)",
+        key: "2",
+        gesture: "Raise index and middle fingers in a V-shape, thumb folded over ring and pinky."
+    },
+    {
+        category: "numbers",
+        en: "Number 3 (Three)",
+        hi: "संख्या 3 (तीन)",
+        hinglish: "Teen (3)",
+        key: "3",
+        gesture: "Extend thumb, index, and middle fingers upright with remaining two fingers curled."
+    },
+    {
+        category: "numbers",
+        en: "Number 4 (Four)",
+        hi: "संख्या 4 (चार)",
+        hinglish: "Chaar (4)",
+        key: "4",
+        gesture: "Hold four fingers upright side by side with thumb folded across palm."
+    },
+    {
+        category: "numbers",
+        en: "Number 5 (Five)",
+        hi: "संख्या 5 (पाँच)",
+        hinglish: "Paanch (5)",
+        key: "5",
+        gesture: "Fully spread and open all five fingers facing forward."
+    },
+    {
+        category: "numbers",
+        en: "Number 6 (Six)",
+        hi: "संख्या 6 (छह)",
+        hinglish: "Chhah (6)",
+        key: "6",
+        gesture: "Touch thumb tip to pinky tip with middle three fingers upright."
+    },
+    {
+        category: "numbers",
+        en: "Number 7 (Seven)",
+        hi: "संख्या 7 (सात)",
+        hinglish: "Saat (7)",
+        key: "7",
+        gesture: "Touch thumb tip to ring finger tip with index, middle, and pinky upright."
+    },
+    {
+        category: "numbers",
+        en: "Number 8 (Eight)",
+        hi: "संख्या 8 (आठ)",
+        hinglish: "Aath (8)",
+        key: "8",
+        gesture: "Touch thumb tip to middle finger tip with index, ring, and pinky upright."
+    },
+    {
+        category: "numbers",
+        en: "Number 9 (Nine)",
+        hi: "संख्या 9 (नौ)",
+        hinglish: "Nau (9)",
+        key: "9",
+        gesture: "Touch thumb tip to index finger tip in circle with remaining three fingers upright."
+    },
+
     // 1. GREETINGS & POLITENESS (अभिवादन और शिष्टाचार)
     {
         category: "greetings",
@@ -2252,6 +2400,36 @@ function transliterateHindi(text) {
 
 // Available Dedicated Word Sign Images (Bilingual English + Hindi Devanagari + Hinglish)
 const KNOWN_WORD_IMAGES = {
+    // ISL Numbers 1-9 (From Kaggle Indian Sign Language Dataset)
+    '1': '/static/dict/1.jpg',
+    '2': '/static/dict/2.jpg',
+    '3': '/static/dict/3.jpg',
+    '4': '/static/dict/4.jpg',
+    '5': '/static/dict/5.jpg',
+    '6': '/static/dict/6.jpg',
+    '7': '/static/dict/7.jpg',
+    '8': '/static/dict/8.jpg',
+    '9': '/static/dict/9.jpg',
+    'one': '/static/dict/1.jpg',
+    'two': '/static/dict/2.jpg',
+    'three': '/static/dict/3.jpg',
+    'four': '/static/dict/4.jpg',
+    'five': '/static/dict/5.jpg',
+    'six': '/static/dict/6.jpg',
+    'seven': '/static/dict/7.jpg',
+    'eight': '/static/dict/8.jpg',
+    'nine': '/static/dict/9.jpg',
+    'एक': '/static/dict/1.jpg',
+    'दो': '/static/dict/2.jpg',
+    'तीन': '/static/dict/3.jpg',
+    'चार': '/static/dict/4.jpg',
+    'पाँच': '/static/dict/5.jpg',
+    'पांच': '/static/dict/5.jpg',
+    'छह': '/static/dict/6.jpg',
+    'सात': '/static/dict/7.jpg',
+    'आठ': '/static/dict/8.jpg',
+    'नौ': '/static/dict/9.jpg',
+
     // English
     'hello': '/static/words/hello.jpg',
     'hi': '/static/words/hello.jpg',
@@ -3011,7 +3189,7 @@ function updateWordSignDisplay(matchedKey, matchedWordObj, fallbackWord) {
                 const translit = transliterateHindi(firstChar);
                 firstChar = translit.charAt(0).toLowerCase();
             }
-            if (firstChar >= 'a' && firstChar <= 'z') {
+            if ((firstChar >= 'a' && firstChar <= 'z') || (firstChar >= '0' && firstChar <= '9')) {
                 wordSignImg.src = `/static/dict/${firstChar}.jpg`;
             } else {
                 wordSignImg.src = `/static/words/hello.jpg`;
@@ -3026,7 +3204,7 @@ function setupFingerspellingPlayer(word) {
     if (/[\u0900-\u097F]/.test(raw)) {
         raw = transliterateHindi(raw);
     }
-    const cleanWord = raw.toUpperCase().replace(/[^A-Z]/g, '');
+    const cleanWord = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
     currentFingerspellLetters = cleanWord.split('');
     if (currentFingerspellLetters.length === 0) currentFingerspellLetters = ['H', 'E', 'L', 'L', 'O'];
     
@@ -3437,7 +3615,7 @@ window.switchBilingualCategory = function(category) {
     currentBilingualCategory = category || 'all';
 
     // Update tab pills UI
-    const catKeys = ['all', 'greetings', 'needs', 'emergency', 'conversation', 'presentation'];
+    const catKeys = ['all', 'numbers', 'greetings', 'needs', 'emergency', 'conversation', 'presentation'];
     catKeys.forEach(key => {
         const tabBtn = document.getElementById('bilingualTab-' + key);
         if (tabBtn) {

@@ -12,6 +12,7 @@ __pycache__/
 csv_ISL/
 dataset_ISL/
 new_dataset_ISL/
+kaggle_isl_dataset/
 
 # Tunnel binary, archives & logs
 cloudflared.exe
