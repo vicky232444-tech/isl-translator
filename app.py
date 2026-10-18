@@ -504,6 +504,45 @@ def speak():
         return jsonify({'success': True})
     return jsonify({'success': False}), 400
 
+@app.route('/transcribe_audio', methods=['POST'])
+def transcribe_audio():
+    """Server-side speech-to-text fallback using speech_recognition."""
+    import speech_recognition as sr
+    import io
+    
+    try:
+        lang = request.form.get('lang', 'en-IN')
+        if 'audio' not in request.files:
+            return jsonify({'success': False, 'error': 'No audio file provided'}), 400
+            
+        audio_file = request.files['audio']
+        audio_bytes = audio_file.read()
+        if not audio_bytes or len(audio_bytes) < 44:
+            return jsonify({'success': False, 'error': 'Empty audio data'}), 400
+            
+        r = sr.Recognizer()
+        with sr.AudioFile(io.BytesIO(audio_bytes)) as source:
+            audio_data = r.record(source)
+            
+        # Try primary language (e.g. 'en-IN' or 'hi-IN')
+        transcript = ""
+        try:
+            transcript = r.recognize_google(audio_data, language=lang)
+        except sr.UnknownValueError:
+            # Fallback to alternate language
+            alt_lang = 'hi-IN' if lang.startswith('en') else 'en-IN'
+            try:
+                transcript = r.recognize_google(audio_data, language=alt_lang)
+            except Exception:
+                return jsonify({'success': False, 'error': 'No speech detected'}), 200
+        except sr.RequestError as e:
+            return jsonify({'success': False, 'error': f'Speech recognition service error: {e}'}), 502
+            
+        return jsonify({'success': True, 'transcript': transcript, 'lang': lang})
+    except Exception as e:
+        print(f"Transcribe audio error: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
 @app.route('/dictionary')
 def dictionary():
     results = {}

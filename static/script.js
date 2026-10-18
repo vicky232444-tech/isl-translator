@@ -16,6 +16,7 @@ const autoTypeStatus = document.getElementById('autoTypeStatus');
 
 let stream = null;
 let predicting = false;
+let isCameraPausedForVoice = false;
 let currentPrediction = "";
 let accumulatedText = "";
 let predictionInterval = null;
@@ -220,6 +221,40 @@ window.switchAppTab = function(tabId) {
         target.classList.add('active');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+
+    // Automatic Mode Exclusivity: Active tab owns its input mode, all other modes stop automatically
+    if (tabId === 'translator') {
+        if (typeof stopTwoWayListening === 'function' && isTwoWayListening) {
+            stopTwoWayListening();
+        }
+        isCameraPausedForVoice = false;
+        if (statusPill && stream) {
+            statusPill.innerHTML = '🟢 Live (100 FPS)';
+            statusPill.style.color = '#10b981';
+        }
+        if (autoTypeStatus) {
+            autoTypeStatus.textContent = 'Hold steady to confirm...';
+            autoTypeStatus.style.color = 'var(--text-muted)';
+        }
+    } else if (tabId === 'twoway') {
+        // Voice Mode tab: pause camera prediction loop so it doesn't hijack CPU or audio
+        isCameraPausedForVoice = true;
+        if (statusPill && stream) {
+            statusPill.innerHTML = '⏸️ Camera Paused (Voice Mode Tab)';
+            statusPill.style.color = '#38bdf8';
+        }
+        if (autoTypeStatus) {
+            autoTypeStatus.textContent = '🎙️ Voice Mode Active — Camera Paused';
+            autoTypeStatus.style.color = '#38bdf8';
+        }
+    } else {
+        // Other tabs (Dictionary, Dataset, Feedback): pause both camera and voice
+        if (typeof stopTwoWayListening === 'function' && isTwoWayListening) {
+            stopTwoWayListening();
+        }
+        isCameraPausedForVoice = true;
+    }
+
     if (tabId === 'feedback') {
         loadCommunityFeedbacks();
     }
@@ -295,6 +330,12 @@ async function updateCameraList() {
 }
 
 async function startCamera(deviceId = null) {
+    // Mode Exclusivity: Starting Camera automatically stops Voice Mode
+    if (typeof stopTwoWayListening === 'function' && isTwoWayListening) {
+        stopTwoWayListening();
+    }
+    isCameraPausedForVoice = false;
+
     statusPill.innerHTML = '🟡 Connecting...';
     statusPill.style.color = '#f59e0b';
 
@@ -422,8 +463,14 @@ function stopCamera() {
 }
 
 document.getElementById('toggleCam').addEventListener('click', () => {
-    if (stream) stopCamera();
-    else startCamera(selectedDeviceId);
+    if (stream) {
+        stopCamera();
+    } else {
+        if (typeof stopTwoWayListening === 'function' && isTwoWayListening) {
+            stopTwoWayListening();
+        }
+        startCamera(selectedDeviceId);
+    }
 });
 
 // ===== PREDICTION =====
@@ -435,7 +482,7 @@ async function runHighFpsPredictionLoop() {
     if (isPredictionLoopRunning) return;
     isPredictionLoopRunning = true;
     while (predicting) {
-        if (!isTeaching && video && video.videoWidth && video.readyState >= 2 && !document.hidden) {
+        if (!isTeaching && !isCameraPausedForVoice && !isTwoWayListening && video && video.videoWidth && video.readyState >= 2 && !document.hidden) {
             await captureAndPredict();
         }
         // Sync with browser frame refresh (up to 120 Hz) without artificial delay
@@ -445,7 +492,7 @@ async function runHighFpsPredictionLoop() {
 }
 
 async function captureAndPredict() {
-    if (!predicting || isTeaching || !video.videoWidth || isPredicting) return;
+    if (!predicting || isTeaching || isCameraPausedForVoice || isTwoWayListening || !video.videoWidth || isPredicting) return;
 
     isPredicting = true;
     try {
@@ -2763,7 +2810,10 @@ function initHoldToSpeak() {
             const textToCommit = lastInterimTranscript.trim();
             lastInterimTranscript = "";
             processSpokenMessage(textToCommit, 'voice-hold-release');
+        } else if (typeof submitAudioRecordingToServerFallback === 'function' && recordedPcmChunks && recordedPcmChunks.length > 5) {
+            submitAudioRecordingToServerFallback();
         }
+        stopTwoWayListening();
     };
 
     holdBtn.addEventListener('pointerdown', startHold);
@@ -2870,7 +2920,197 @@ window.toggleQuickSpeechRecognition = function() {
 };
 
 let activeMicAudioStream = null;
+let activeAudioCtx = null;
+let activeAudioAnalyser = null;
+let activeAudioProcessor = null;
+let activeAudioAnimFrame = null;
+let recordedPcmChunks = [];
 let speechRestartTimer = null;
+let hasSpeechBeenReceived = false;
+
+// Audio Encoding Helper: Float32 downsampler to 16kHz
+function downsampleAudioBuffer(buffer, inputSampleRate, targetSampleRate = 16000) {
+    if (inputSampleRate === targetSampleRate) return buffer;
+    const ratio = inputSampleRate / targetSampleRate;
+    const newLength = Math.round(buffer.length / ratio);
+    const result = new Float32Array(newLength);
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+    while (offsetResult < result.length) {
+        let nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+        let accum = 0, count = 0;
+        for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
+            accum += buffer[i];
+            count++;
+        }
+        result[offsetResult] = count > 0 ? accum / count : 0;
+        offsetResult++;
+        offsetBuffer = nextOffsetBuffer;
+    }
+    return result;
+}
+
+// Audio Encoding Helper: 16-bit PCM WAV encoder
+function encodeWavAudioBlob(samples, sampleRate = 16000) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset, string) => {
+        for (let i = 0; i < string.length; i++) {
+            view.setUint8(offset + i, string.charCodeAt(i));
+        }
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++) {
+        let s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        offset += 2;
+    }
+    return new Blob([buffer], { type: 'audio/wav' });
+}
+
+// Server Audio Transcription Fallback
+async function submitAudioRecordingToServerFallback() {
+    if (!recordedPcmChunks || recordedPcmChunks.length === 0) return;
+    
+    let totalLength = 0;
+    for (let chunk of recordedPcmChunks) totalLength += chunk.length;
+    if (totalLength < 3000) return;
+
+    const merged = new Float32Array(totalLength);
+    let offset = 0;
+    let maxAmp = 0;
+    for (let chunk of recordedPcmChunks) {
+        merged.set(chunk, offset);
+        for (let i = 0; i < chunk.length; i++) {
+            let amp = Math.abs(chunk[i]);
+            if (amp > maxAmp) maxAmp = amp;
+        }
+        offset += chunk.length;
+    }
+    recordedPcmChunks = [];
+
+    // Skip silence
+    if (maxAmp < 0.025) return;
+
+    const currentRate = activeAudioCtx ? activeAudioCtx.sampleRate : 44100;
+    const downsampled = downsampleAudioBuffer(merged, currentRate, 16000);
+    const wavBlob = encodeWavAudioBlob(downsampled, 16000);
+
+    const mVal = document.getElementById('audioMeterValue');
+    if (mVal) mVal.innerHTML = '⚡ <strong style="color:#38bdf8;">Transcribing voice...</strong>';
+
+    try {
+        const formData = new FormData();
+        formData.append('audio', wavBlob, 'audio.wav');
+        formData.append('lang', activeSpeechLang || 'en-IN');
+
+        const resp = await fetch('/transcribe_audio', {
+            method: 'POST',
+            body: formData
+        });
+        const result = await resp.json();
+        if (result.success && result.transcript && result.transcript.trim()) {
+            const transcript = result.transcript.trim();
+            console.log("[Voice Audio Server Fallback] Successfully transcribed:", transcript);
+            hasSpeechBeenReceived = true;
+            processSpokenMessage(transcript, 'server-vad');
+        } else {
+            if (mVal && isTwoWayListening) {
+                mVal.innerHTML = '👂 Waiting for voice... Speak clearly into your mic';
+            }
+        }
+    } catch (e) {
+        console.warn("Server audio transcription notice:", e);
+    }
+}
+
+// Start Web Audio API for Live Visual Meter and Audio Capture
+function startAudioCaptureAndMeter(stream) {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        if (activeAudioCtx) {
+            try { activeAudioCtx.close(); } catch (e) {}
+            activeAudioCtx = null;
+        }
+
+        activeAudioCtx = new AudioCtx();
+        const source = activeAudioCtx.createMediaStreamSource(stream);
+
+        activeAudioAnalyser = activeAudioCtx.createAnalyser();
+        activeAudioAnalyser.fftSize = 256;
+        activeAudioAnalyser.smoothingTimeConstant = 0.45;
+        source.connect(activeAudioAnalyser);
+
+        recordedPcmChunks = [];
+        const bufferSize = 2048;
+        activeAudioProcessor = activeAudioCtx.createScriptProcessor(bufferSize, 1, 1);
+        source.connect(activeAudioProcessor);
+
+        const silentGain = activeAudioCtx.createGain();
+        silentGain.gain.value = 0;
+        activeAudioProcessor.connect(silentGain);
+        silentGain.connect(activeAudioCtx.destination);
+
+        activeAudioProcessor.onaudioprocess = function(e) {
+            if (!isTwoWayListening) return;
+            const inputData = e.inputBuffer.getChannelData(0);
+            recordedPcmChunks.push(new Float32Array(inputData));
+            const maxChunks = Math.round((activeAudioCtx.sampleRate / bufferSize) * 12);
+            if (recordedPcmChunks.length > maxChunks) {
+                recordedPcmChunks.splice(0, recordedPcmChunks.length - maxChunks);
+            }
+        };
+
+        runAudioMeterVisualizer();
+    } catch (e) {
+        console.warn("Web Audio meter init error:", e);
+    }
+}
+
+function runAudioMeterVisualizer() {
+    if (!isTwoWayListening || !activeAudioAnalyser) return;
+
+    const array = new Uint8Array(activeAudioAnalyser.frequencyBinCount);
+    activeAudioAnalyser.getByteFrequencyData(array);
+    let sum = 0;
+    for (let i = 0; i < array.length; i++) sum += array[i];
+    let average = sum / array.length;
+    let volumePercent = Math.min(100, Math.round((average / 128) * 100 * 2.5));
+
+    const meterFill = document.getElementById('audioMeterFill');
+    const waveAnim = document.getElementById('soundWaveAnim');
+
+    if (meterFill) {
+        meterFill.style.width = Math.max(8, volumePercent) + '%';
+        if (volumePercent > 18) {
+            meterFill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
+            if (waveAnim) waveAnim.style.display = 'flex';
+        } else {
+            meterFill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
+            if (waveAnim) waveAnim.style.display = 'none';
+        }
+    }
+
+    activeAudioAnimFrame = requestAnimationFrame(runAudioMeterVisualizer);
+}
 
 function createAndStartSpeechRecognition() {
     if (!isTwoWayListening) return;
@@ -2890,14 +3130,14 @@ function createAndStartSpeechRecognition() {
                 twoWayRecognition.onresult = null;
                 twoWayRecognition.onerror = null;
                 twoWayRecognition.onend = null;
-                twoWayRecognition.abort();
+                twoWayRecognition.stop();
             } catch (e) {}
             twoWayRecognition = null;
         }
 
         const rec = new SpeechRec();
-        rec.continuous = true; // Continuous listening in Chrome/Edge
-        rec.interimResults = true; // Stream interim text as user speaks
+        rec.continuous = true;
+        rec.interimResults = true;
         rec.maxAlternatives = 1;
         rec.lang = activeSpeechLang || 'en-IN';
 
@@ -2909,11 +3149,6 @@ function createAndStartSpeechRecognition() {
                 const label = activeSpeechLang === 'hi-IN' ? 'हिन्दी में बोलिए...' : 'Listening in English/Hinglish...';
                 mVal.innerHTML = `🟢 <strong style="color:#6ee7b7;">Listening now!</strong> ${label}`;
             }
-            const meterFill = document.getElementById('audioMeterFill');
-            if (meterFill) {
-                meterFill.style.width = '35%';
-                meterFill.style.background = 'linear-gradient(90deg, #6366f1, #06b6d4)';
-            }
         };
 
         rec.onaudiostart = function() {
@@ -2921,41 +3156,19 @@ function createAndStartSpeechRecognition() {
             if (mVal) mVal.textContent = '👂 Hardware mic active... Speak clearly into your mic!';
         };
 
-        rec.onsoundstart = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            if (meterFill) {
-                meterFill.style.width = '65%';
-                meterFill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
-            }
-            const waveAnim = document.getElementById('soundWaveAnim');
-            if (waveAnim) waveAnim.style.display = 'flex';
-        };
-
         rec.onspeechstart = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            if (meterFill) {
-                meterFill.style.width = '95%';
-                meterFill.style.background = 'linear-gradient(90deg, #10b981, #22c55e)';
-            }
             const mVal = document.getElementById('audioMeterValue');
             if (mVal) mVal.innerHTML = `🎙️ <strong style="color:#6ee7b7;">Hearing speech!</strong> (बोलते रहिए...)`;
-            const waveAnim = document.getElementById('soundWaveAnim');
-            if (waveAnim) waveAnim.style.display = 'flex';
         };
 
         rec.onspeechend = function() {
-            const meterFill = document.getElementById('audioMeterFill');
-            if (meterFill) meterFill.style.width = '20%';
             const mVal = document.getElementById('audioMeterValue');
             if (mVal) mVal.textContent = '⏳ Processing words...';
-            const waveAnim = document.getElementById('soundWaveAnim');
-            if (waveAnim) waveAnim.style.display = 'none';
         };
 
         rec.onresult = function(event) {
-            // Echo cancellation shield: only ignore if system TTS is actively outputting
             if (isSystemSpeaking) {
-                console.log("[Mic Shield] Suppressed mic during active TTS playback.");
+                console.log("[Mic Shield] Discarded mic audio during computer speech echo.");
                 return;
             }
 
@@ -2973,9 +3186,12 @@ function createAndStartSpeechRecognition() {
             const liveSpoken = (finalTranscript || interimTranscript).trim();
             if (!liveSpoken) return;
 
+            hasSpeechBeenReceived = true;
+            recordedPcmChunks = []; // client recognized it, clear audio buffer
+
             const spokenTextEl = document.getElementById('twowaySpokenText');
             if (spokenTextEl) spokenTextEl.textContent = `"${liveSpoken}"`;
-            
+
             const quickSpokenEl = document.getElementById('quickSpokenWord');
             if (quickSpokenEl) quickSpokenEl.textContent = liveSpoken.toUpperCase();
 
@@ -2989,7 +3205,6 @@ function createAndStartSpeechRecognition() {
                 qStatus.textContent = `✅ Heard: "${liveSpoken.substring(0, 24)}"`;
             }
 
-            // Trailing Silence VAD: Auto-commit spoken speech after 750ms of silence
             lastInterimTranscript = liveSpoken;
             if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
             vadSilenceTimer = setTimeout(() => {
@@ -3015,6 +3230,9 @@ function createAndStartSpeechRecognition() {
 
             if (event.error === 'no-speech') {
                 if (meterValue) meterValue.textContent = '👂 Waiting for voice... Speak clearly into microphone';
+                if (recordedPcmChunks && recordedPcmChunks.length > 8 && !hasSpeechBeenReceived) {
+                    submitAudioRecordingToServerFallback();
+                }
                 return;
             }
             if (event.error === 'audio-capture') {
@@ -3029,23 +3247,25 @@ function createAndStartSpeechRecognition() {
                 return;
             }
             if (event.error === 'network') {
-                if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Speech service reconnecting...</span>';
+                if (meterValue) meterValue.innerHTML = '<span style="color:#fbbf24;">⚠️ Client speech service offline, using Neural Audio server fallback...</span>';
+                if (recordedPcmChunks && recordedPcmChunks.length > 5) {
+                    submitAudioRecordingToServerFallback();
+                }
                 return;
             }
         };
 
         rec.onend = function() {
-            const waveAnim = document.getElementById('soundWaveAnim');
-            if (waveAnim) waveAnim.style.display = 'none';
-
             if (isTwoWayListening) {
-                // Auto-restart with all event listeners attached to keep continuous listening alive
+                if (recordedPcmChunks && recordedPcmChunks.length > 8 && !hasSpeechBeenReceived) {
+                    submitAudioRecordingToServerFallback();
+                }
                 if (speechRestartTimer) clearTimeout(speechRestartTimer);
                 speechRestartTimer = setTimeout(() => {
                     if (isTwoWayListening) {
                         createAndStartSpeechRecognition();
                     }
-                }, 150);
+                }, 180);
             } else {
                 updateMicUI(false);
             }
@@ -3054,53 +3274,70 @@ function createAndStartSpeechRecognition() {
         twoWayRecognition = rec;
         rec.start();
     } catch (err) {
-        console.warn("Error starting speech recognition:", err);
+        console.warn("Error starting client speech recognition:", err);
         if (isTwoWayListening) {
-            if (speechRestartTimer) clearTimeout(speechRestartTimer);
-            speechRestartTimer = setTimeout(() => {
-                if (isTwoWayListening) createAndStartSpeechRecognition();
-            }, 500);
+            const mVal = document.getElementById('audioMeterValue');
+            if (mVal) mVal.innerHTML = '🟢 <strong style="color:#6ee7b7;">Microphone Active!</strong> Speak now (processing via Neural Audio server)...';
         }
     }
 }
 
 async function startTwoWayListening() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const micSub = document.getElementById('twowayMicSub');
     const meterValue = document.getElementById('audioMeterValue');
     const meterFill = document.getElementById('audioMeterFill');
     const quickStatus = document.getElementById('quickMicStatusPill');
 
-    if (!SpeechRec) {
-        if (micSub) micSub.textContent = '⚠️ Speech Recognition requires Google Chrome, Edge, or Safari.';
-        if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Speech API not supported in this browser. Please open in Google Chrome or Edge.</span>';
-        if (quickStatus) {
-            quickStatus.style.display = 'inline-block';
-            quickStatus.textContent = '⚠️ Speech API requires Chrome/Edge';
-        }
-        alert("Speech Recognition requires Google Chrome, Microsoft Edge, or Safari.\n\nYou can also type any word/sentence below or click the quick phrase buttons!");
+    // MODE EXCLUSIVITY: Automatically pause Camera Mode so it does not conflict with Voice Mode
+    isCameraPausedForVoice = true;
+    if (statusPill && stream) {
+        statusPill.innerHTML = '⏸️ Camera Paused (Voice Mode Active)';
+        statusPill.style.color = '#38bdf8';
+    }
+    if (autoTypeStatus) {
+        autoTypeStatus.textContent = '🎙️ Voice Mode Active — Camera Paused to Prevent Conflicts';
+        autoTypeStatus.style.color = '#38bdf8';
+    }
+
+    // Stop any active TTS vocalization and clear echo shield
+    try {
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (e) {}
+    isSystemSpeaking = false;
+    lastSystemSpokenTime = 0;
+    hasSpeechBeenReceived = false;
+    recordedPcmChunks = [];
+
+    // Connect hardware microphone via getUserMedia
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (micSub) micSub.textContent = '⚠️ Audio recording not supported in this browser.';
+        if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Please open in Google Chrome, Microsoft Edge, or Safari.</span>';
+        alert("Audio recording requires a modern browser (Google Chrome, Edge, or Safari).");
+        isCameraPausedForVoice = false;
         return;
     }
 
-    // Explicitly reset speech echo locks
-    isSystemSpeaking = false;
-    lastSystemSpokenTime = 0;
-
-    // Request / verify microphone permission cleanly via getUserMedia upfront
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        try {
-            const testStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            testStream.getTracks().forEach(t => t.stop());
-        } catch (permErr) {
-            console.warn("Microphone permission check:", permErr);
-            if (permErr.name === 'NotAllowedError' || permErr.name === 'PermissionDeniedError') {
-                if (micSub) micSub.textContent = '⚠️ Microphone permission denied.';
-                if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Mic permission denied. Please click the lock icon in the address bar and Allow microphone.</span>';
-                if (quickStatus) quickStatus.textContent = '⚠️ Mic permission denied';
-                alert("Microphone permission was denied. Please allow microphone access in your browser to use Voice Mode.");
-                return;
-            }
+    try {
+        if (!activeMicAudioStream || !activeMicAudioStream.active) {
+            activeMicAudioStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true
+                }
+            });
         }
+        startAudioCaptureAndMeter(activeMicAudioStream);
+    } catch (permErr) {
+        console.warn("Microphone access error:", permErr);
+        isTwoWayListening = false;
+        isCameraPausedForVoice = false;
+        updateMicUI(false);
+        if (micSub) micSub.textContent = '⚠️ Microphone permission denied.';
+        if (meterValue) meterValue.innerHTML = '<span style="color:#f87171;">⚠️ Mic blocked. Click lock icon 🔒 in address bar and Allow microphone.</span>';
+        if (quickStatus) quickStatus.textContent = '⚠️ Mic permission denied';
+        alert("Microphone permission was not allowed.\n\nPlease click the lock icon 🔒 next to the website address, enable 'Microphone', and refresh.");
+        return;
     }
 
     isTwoWayListening = true;
@@ -3123,6 +3360,12 @@ function stopTwoWayListening() {
     if (speechRestartTimer) clearTimeout(speechRestartTimer);
     if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
     lastInterimTranscript = "";
+
+    // If audio was recorded and not yet recognized, send to server fallback
+    if (!hasSpeechBeenReceived && recordedPcmChunks && recordedPcmChunks.length > 5) {
+        submitAudioRecordingToServerFallback();
+    }
+
     if (twoWayRecognition) {
         try {
             twoWayRecognition.onend = null;
@@ -3131,6 +3374,30 @@ function stopTwoWayListening() {
         } catch (e) {}
         twoWayRecognition = null;
     }
+
+    if (activeAudioAnimFrame) {
+        cancelAnimationFrame(activeAudioAnimFrame);
+        activeAudioAnimFrame = null;
+    }
+    if (activeAudioProcessor) {
+        try { activeAudioProcessor.disconnect(); } catch (e) {}
+        activeAudioProcessor = null;
+    }
+    if (activeAudioAnalyser) {
+        try { activeAudioAnalyser.disconnect(); } catch (e) {}
+        activeAudioAnalyser = null;
+    }
+    if (activeAudioCtx) {
+        try { activeAudioCtx.close(); } catch (e) {}
+        activeAudioCtx = null;
+    }
+    if (activeMicAudioStream) {
+        try {
+            activeMicAudioStream.getTracks().forEach(t => t.stop());
+        } catch (e) {}
+        activeMicAudioStream = null;
+    }
+
     const meterFill = document.getElementById('audioMeterFill');
     const meterValue = document.getElementById('audioMeterValue');
     const waveAnim = document.getElementById('soundWaveAnim');
@@ -3138,6 +3405,17 @@ function stopTwoWayListening() {
     if (meterValue) meterValue.textContent = '👂 Mic Standby (Click above or Hold to speak)';
     if (waveAnim) waveAnim.style.display = 'none';
     updateMicUI(false);
+
+    // MODE EXCLUSIVITY: Automatically resume Camera Mode
+    isCameraPausedForVoice = false;
+    if (statusPill && stream) {
+        statusPill.innerHTML = '🟢 Live (100 FPS)';
+        statusPill.style.color = '#10b981';
+    }
+    if (autoTypeStatus) {
+        autoTypeStatus.textContent = 'Hold steady to confirm...';
+        autoTypeStatus.style.color = 'var(--text-muted)';
+    }
 }
 
 function updateMicUI(listening) {
