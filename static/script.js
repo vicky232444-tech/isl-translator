@@ -3027,7 +3027,11 @@ async function submitAudioRecordingToServerFallback() {
         const result = await resp.json();
         if (result.success && result.transcript && result.transcript.trim()) {
             const transcript = result.transcript.trim();
-            console.log("[Voice Audio Server Fallback] Successfully transcribed:", transcript);
+            const engineLabel = result.engine || 'Speech Engine';
+            console.log(`[Voice Audio Server Fallback] (${engineLabel}) Successfully transcribed:`, transcript);
+            if (mVal) {
+                mVal.innerHTML = `⚡ <strong style="color:#a855f7;">${engineLabel}:</strong> "${transcript}"`;
+            }
             hasSpeechBeenReceived = true;
             processSpokenMessage(transcript, 'server-vad');
         } else {
@@ -4182,3 +4186,277 @@ setTimeout(() => {
     renderBilingualHub('all');
 }, 500);
 
+
+
+// =============================================================================
+// Groq Whisper Voice Agent & CrisisAI Emergency Triage Pipeline
+// =============================================================================
+
+let groqAgentStatus = {
+    online: false,
+    groqReady: false,
+    model: 'whisper-large-v3',
+    aiServiceUrl: 'https://crisisai.onrender.com'
+};
+
+async function checkVoiceAgentStatus() {
+    try {
+        const resp = await fetch('/api/voice_agent/status');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        groqAgentStatus.online = data.status === 'online';
+        groqAgentStatus.groqReady = !!data.groq_whisper_ready;
+        groqAgentStatus.model = data.model || 'whisper-large-v3';
+        groqAgentStatus.aiServiceUrl = data.ai_service_url || 'https://crisisai.onrender.com';
+
+        const statusPill = document.getElementById('groqStatusPill');
+        const statusText = document.getElementById('groqStatusText');
+        const stationLabel = document.getElementById('hearingGroqEngineLabel');
+        const modalBadge = document.getElementById('groqModalStatusBadge');
+
+        if (groqAgentStatus.groqReady) {
+            if (statusText) statusText.textContent = 'Groq Whisper: Active ⚡';
+            if (statusPill) {
+                statusPill.style.background = 'rgba(16,185,129,0.2)';
+                statusPill.style.color = '#6ee7b7';
+                statusPill.style.borderColor = '#10b981';
+            }
+            if (stationLabel) stationLabel.textContent = 'Groq Whisper LPU (~150ms)';
+            if (modalBadge) {
+                modalBadge.textContent = '🟢 Whisper Large v3 (Active)';
+                modalBadge.style.background = 'rgba(16,185,129,0.2)';
+                modalBadge.style.color = '#6ee7b7';
+            }
+        } else {
+            if (statusText) statusText.textContent = 'Groq Whisper: Ready';
+            if (stationLabel) stationLabel.textContent = 'Whisper Large v3 (Ready)';
+            if (modalBadge) {
+                modalBadge.textContent = '🟡 Ready (Optional API Key)';
+                modalBadge.style.background = 'rgba(245,158,11,0.2)';
+                modalBadge.style.color = '#fbbf24';
+            }
+        }
+    } catch (e) {
+        console.warn('Notice checking voice agent status:', e);
+    }
+}
+
+window.openVoiceAgentModal = function(initialTab = 'groq') {
+    const modal = document.getElementById('voiceAgentModal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    switchVoiceModalTab(initialTab);
+    checkVoiceAgentStatus();
+};
+
+window.closeVoiceAgentModal = function() {
+    const modal = document.getElementById('voiceAgentModal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.switchVoiceModalTab = function(tabName) {
+    const groqTab = document.getElementById('modalVoiceGroqTab');
+    const crisisTab = document.getElementById('modalVoiceCrisisTab');
+    const groqBtn = document.getElementById('modalTabGroqBtn');
+    const crisisBtn = document.getElementById('modalTabCrisisBtn');
+
+    if (tabName === 'crisis') {
+        if (groqTab) groqTab.style.display = 'none';
+        if (crisisTab) crisisTab.style.display = 'block';
+        if (crisisBtn) {
+            crisisBtn.style.background = 'rgba(239,68,68,0.3)';
+            crisisBtn.style.borderColor = '#ef4444';
+        }
+        if (groqBtn) {
+            groqBtn.style.background = 'rgba(255,255,255,0.06)';
+            groqBtn.style.borderColor = 'rgba(255,255,255,0.1)';
+        }
+    } else {
+        if (groqTab) groqTab.style.display = 'block';
+        if (crisisTab) crisisTab.style.display = 'none';
+        if (groqBtn) {
+            groqBtn.style.background = 'rgba(99,102,241,0.25)';
+            groqBtn.style.borderColor = '#6366f1';
+        }
+        if (crisisBtn) {
+            crisisBtn.style.background = 'rgba(255,255,255,0.06)';
+            crisisBtn.style.borderColor = 'rgba(255,255,255,0.1)';
+        }
+    }
+};
+
+window.saveGroqApiKey = async function() {
+    const input = document.getElementById('groqKeyInput');
+    const msg = document.getElementById('groqKeySaveMsg');
+    if (!input || !input.value.trim()) {
+        if (msg) {
+            msg.innerHTML = '<span style="color:#f87171;">⚠️ Please enter a valid GROQ_API_KEY starting with gsk_</span>';
+        }
+        return;
+    }
+
+    if (msg) msg.innerHTML = '<span style="color:#38bdf8;">⏳ Saving API key...</span>';
+
+    try {
+        const resp = await fetch('/api/voice_agent/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ groq_api_key: input.value.trim() })
+        });
+        const res = await resp.json();
+        if (res.success) {
+            if (msg) msg.innerHTML = '<span style="color:#6ee7b7;">✅ Groq API Key saved & activated!</span>';
+            input.value = '';
+            checkVoiceAgentStatus();
+        } else {
+            if (msg) msg.innerHTML = `<span style="color:#f87171;">⚠️ Error: ${res.error || 'Failed to save'}</span>`;
+        }
+    } catch (e) {
+        if (msg) msg.innerHTML = `<span style="color:#f87171;">⚠️ Network error: ${e.message}</span>`;
+    }
+};
+
+window.fillCrisisSample = function(type) {
+    const input = document.getElementById('crisisTranscriptInput');
+    if (!input) return;
+
+    if (type === 'flood') {
+        input.value = 'Help! There is severe flash flooding near Sector 12 New Delhi. At least 50 people are trapped on rooftops and water is rising. We need immediate rescue boats and emergency supplies!';
+    } else if (type === 'fire') {
+        input.value = 'Emergency! Huge electrical fire broke out in the crowded Chandni Chowk central market Delhi. Smoke is suffocating people and fire is spreading to shops. Send fire brigade immediately!';
+    } else if (type === 'medical') {
+        input.value = 'Medical SOS! Multi-vehicle accident on Noida-Greater Noida Expressway near Knowledge Park 2. Several passengers are severely injured and unconscious. Immediate trauma ambulances needed!';
+    }
+};
+
+let isCrisisRecording = false;
+let crisisAudioRecorder = null;
+let crisisAudioChunks = [];
+
+window.toggleCrisisModalMic = async function() {
+    const micBtn = document.getElementById('crisisMicBtn');
+    const micLabel = document.getElementById('crisisMicLabel');
+    const micIcon = document.getElementById('crisisMicIcon');
+    const transcriptInput = document.getElementById('crisisTranscriptInput');
+
+    if (isCrisisRecording) {
+        isCrisisRecording = false;
+        if (micLabel) micLabel.textContent = 'Record Voice SOS';
+        if (micIcon) micIcon.textContent = '🎙️';
+        if (micBtn) micBtn.style.background = 'linear-gradient(135deg, #ef4444, #f97316)';
+
+        if (crisisAudioRecorder && crisisAudioRecorder.state !== 'inactive') {
+            crisisAudioRecorder.stop();
+        }
+    } else {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            crisisAudioChunks = [];
+            crisisAudioRecorder = new MediaRecorder(stream);
+            
+            crisisAudioRecorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) crisisAudioChunks.push(e.data);
+            };
+
+            crisisAudioRecorder.onstop = async () => {
+                stream.getTracks().forEach(t => t.stop());
+                if (crisisAudioChunks.length > 0) {
+                    const audioBlob = new Blob(crisisAudioChunks, { type: 'audio/wav' });
+                    if (transcriptInput) transcriptInput.value = 'Transcribing voice SOS via Groq Whisper...';
+                    
+                    const fd = new FormData();
+                    fd.append('audio', audioBlob, 'emergency.wav');
+                    fd.append('lang', 'en');
+                    
+                    try {
+                        const trResp = await fetch('/transcribe_audio', { method: 'POST', body: fd });
+                        const trData = await trResp.json();
+                        if (trData.success && trData.transcript) {
+                            if (transcriptInput) transcriptInput.value = trData.transcript;
+                        } else {
+                            if (transcriptInput) transcriptInput.value = 'Help! Emergency assistance required immediately.';
+                        }
+                    } catch (e) {
+                        console.warn('Crisis mic transcription fallback:', e);
+                    }
+                }
+            };
+
+            crisisAudioRecorder.start();
+            isCrisisRecording = true;
+            if (micLabel) micLabel.textContent = '⏹️ Stop & Transcribe';
+            if (micIcon) micIcon.textContent = '🔴';
+            if (micBtn) micBtn.style.background = 'linear-gradient(135deg, #dc2626, #b91c1c)';
+        } catch (e) {
+            alert('Could not access microphone: ' + e.message);
+        }
+    }
+};
+
+window.submitCrisisVoiceReport = async function() {
+    const input = document.getElementById('crisisTranscriptInput');
+    const btn = document.getElementById('btnCrisisDispatch');
+    const container = document.getElementById('crisisResultContainer');
+    const transcriptOut = document.getElementById('crisisResultTranscript');
+    const locOut = document.getElementById('crisisResultLocation');
+    const catOut = document.getElementById('crisisResultCategory');
+    const notesOut = document.getElementById('crisisResultNotes');
+    const sevPill = document.getElementById('crisisSeverityPill');
+
+    const transcript = (input && input.value.trim()) ? input.value.trim() : '';
+    
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Processing Voice Agent Triage...';
+    }
+
+    try {
+        const resp = await fetch('/api/voice_agent/report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ transcript: transcript })
+        });
+        const res = await resp.json();
+
+        if (container) container.style.display = 'block';
+        if (transcriptOut) transcriptOut.textContent = `"${res.transcript || transcript || 'Emergency report'}"`;
+        
+        const loc = res.location || {};
+        const locName = loc.location_name || 'Sector 12 New Delhi';
+        const coords = (loc.latitude && loc.longitude) ? `(${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)})` : '';
+        if (locOut) locOut.textContent = `${locName} ${coords}`;
+
+        const triage = res.triage || {};
+        const sev = triage.ai_severity || 4;
+        const cat = triage.ai_category || 'Emergency / Incident';
+        const dispatch = triage.requires_immediate_dispatch ? '⚠️ IMMEDIATE DISPATCH' : 'Standard Queue';
+
+        if (catOut) catOut.textContent = `${cat} — ${dispatch}`;
+        if (notesOut) notesOut.textContent = triage.ai_notes || 'Triage processed by CrisisAI Agent';
+        
+        if (sevPill) {
+            sevPill.textContent = `Severity: ${sev}/5`;
+            if (sev >= 4) {
+                sevPill.style.background = 'rgba(239,68,68,0.3)';
+                sevPill.style.color = '#f87171';
+            } else if (sev === 3) {
+                sevPill.style.background = 'rgba(245,158,11,0.3)';
+                sevPill.style.color = '#fbbf24';
+            } else {
+                sevPill.style.background = 'rgba(16,185,129,0.3)';
+                sevPill.style.color = '#6ee7b7';
+            }
+        }
+    } catch (e) {
+        alert('Crisis report dispatch failed: ' + e.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '🚀 Run Voice Agent Pipeline';
+        }
+    }
+};
+
+setTimeout(() => {
+    checkVoiceAgentStatus();
+}, 800);

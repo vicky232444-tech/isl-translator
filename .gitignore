@@ -1,6 +1,7 @@
 # Python virtual environment
 venv/
 env/
+.env
 .env/
 
 # Python cache
