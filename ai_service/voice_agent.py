@@ -10,8 +10,16 @@ import io
 import httpx
 import asyncio
 import json
-import speech_recognition as sr
-from dotenv import load_dotenv
+try:
+    import speech_recognition as sr
+except Exception:
+    sr = None
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
 
 # Ensure stdout handles UTF-8 safely across all platforms/consoles
 if hasattr(sys.stdout, "reconfigure"):
@@ -51,8 +59,11 @@ def get_groq_client():
 # STEP 1 — CAPTURE VOICE FROM MICROPHONE
 # =============================================================================
 
-def capture_voice() -> sr.AudioData:
+def capture_voice():
     """Listens to microphone and returns raw audio data."""
+    if sr is None:
+        print("[VoiceAgent] SpeechRecognition library not available. Using demo transcript.")
+        return None
     recognizer = sr.Recognizer()
 
     try:

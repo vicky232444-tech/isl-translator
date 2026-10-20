@@ -1,6 +1,10 @@
 import os
-from dotenv import load_dotenv
-load_dotenv()
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
+
 from flask import Flask, render_template, request, jsonify
 from flask_cors import CORS
 import cv2
@@ -13,7 +17,12 @@ try:
     import pyttsx3
 except Exception:
     pyttsx3 = None
-import mediapipe as mp
+
+try:
+    import mediapipe as mp
+except Exception as _mp_err:
+    print(f"Notice importing mediapipe: {_mp_err}")
+    mp = None
 
 # CrisisAI Voice Agent & Groq Whisper Integration
 try:
