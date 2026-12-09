@@ -11,8 +11,7 @@
 ## Live Interactive Showcase & Web Application
 - **GitHub Pages Interactive Showcase:** https://vicky232444-tech.github.io/isl-translator/
 - **Live Cloud Application (Render):** https://isl-translator-2oso.onrender.com
-- **Project Report (25 Pages + QR Appendix):** [`Indian_Sign_Language_Translator_Project_Report.pdf`](./Indian_Sign_Language_Translator_Project_Report.pdf)
-- **GitHub QR Printout:** [`GitHub_Repository_QR_Code.png`](./GitHub_Repository_QR_Code.png) | [`GitHub_QR_Printout_Page.pdf`](./GitHub_QR_Printout_Page.pdf)
+- **Project Report (24 Pages):** [`Indian_Sign_Language_Translator_Project_Report.pdf`](./Indian_Sign_Language_Translator_Project_Report.pdf)
 
 ---
 
@@ -47,8 +46,7 @@ Communication between Deaf citizens who use **Indian Sign Language (ISL)** as th
 ---
 
 ## Repository Contents
-- `Indian_Sign_Language_Translator_Project_Report.pdf` — Complete 25-page AID151 project report with GitHub QR code attached as the final page.
-- `GitHub_QR_Printout_Page.pdf` / `GitHub_Repository_QR_Code.png` — Printable GitHub repository QR code sheet.
+- `Indian_Sign_Language_Translator_Project_Report.pdf` — Complete 24-page AID151 project report.
 - `index.html` — Static interactive GitHub Pages showcase & ISL simulator.
 - `app.py`, `run_production.py`, `ai_service/`, `templates/`, `static/` — Complete Flask application, models, and frontend assets.
 
