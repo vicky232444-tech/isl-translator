@@ -19,4 +19,4 @@ for idx, letter in enumerate(letters):
     axes[idx].set_title(f"Dataset Letter: {letter.upper()}")
     axes[idx].axis('off')
 
-plt.savefig("C:\\Users\\manoj\\.gemini\\antigravity\\brain\\69b60350-05a9-48a5-a112-fe576312b29c\\dataset_montage.png")
+plt.savefig("dataset_montage.png")

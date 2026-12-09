@@ -30,7 +30,7 @@ Communication between Deaf citizens who use **Indian Sign Language (ISL)** as th
 | **Landmark Extraction** | MediaPipe (`hand_landmarker.task` / Solutions API) | Extracts 21-keypoint hand geometry invariant to skin tone & background |
 | **Primary Classifier** | `landmark_model.pkl` + `landmark_labels.json` | 60-class real-time classifier (`1–9`, `A–Z`, + 25 daily words) |
 | **Image Model Fallback** | `isl_model.h5` + `labels.json` | CNN model support for static alphabet signs (`A–Z`) |
-| **Two-Way Voice & Triage** | `ai_service/voice_agent.py` | Voice-to-text reply loop (Groq Whisper / Web Speech API) & audio captions |
+| **Two-Way Voice & Triage** | `ai_service/voice_agent.py` | Voice-to-text reply loop & audio captions |
 | **Teach-the-AI Engine** | `app.py` (`/teach` & `user_taught_signs.json`) | Records user custom gestures and retrains classifier in ~2 seconds |
 | **Backend & WSGI Server** | `app.py` + `run_production.py` | Flask REST API served over multi-threaded Waitress WSGI server |
 | **Web Frontend & PWA** | `templates/index.html`, `static/style.css`, `static/manifest.json` | Responsive translator, two-way mode, dictionary (`static/dict/`, `static/words/`) & bilingual EN/HI UI |
@@ -49,8 +49,6 @@ Communication between Deaf citizens who use **Indian Sign Language (ISL)** as th
 ## Repository Contents
 - `Indian_Sign_Language_Translator_Project_Report.pdf` — Complete 25-page AID151 project report with GitHub QR code attached as the final page.
 - `GitHub_QR_Printout_Page.pdf` / `GitHub_Repository_QR_Code.png` — Printable GitHub repository QR code sheet.
-- `ISL_Translator_Final_Presentation.pptx` — Project presentation deck.
-- `ISL_15Min_Presentation_and_Viva_Guide.pdf` — Viva defense and presentation guide.
 - `index.html` — Static interactive GitHub Pages showcase & ISL simulator.
 - `app.py`, `run_production.py`, `ai_service/`, `templates/`, `static/` — Complete Flask application, models, and frontend assets.
 
