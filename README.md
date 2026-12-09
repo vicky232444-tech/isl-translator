@@ -22,6 +22,17 @@ Communication between Deaf citizens who use **Indian Sign Language (ISL)** as th
 
 ---
 
+## Output
+| Live Real-Time Sign Recognition (`EVERYONE / सब लोग`) | Live Camera & 3D Prediction Interface |
+| :---: | :---: |
+| ![Live Sign Recognition Output](./outputs/output_live_sign_recognition.png) | ![Live Camera & 3D Prediction Hologram](./outputs/output_live_camera_interface.png) |
+
+| ISL Dictionary & Visual Sign Chart | Learn ISL Video Tutorials |
+| :---: | :---: |
+| ![ISL Dictionary Visual Chart](./outputs/output_isl_dictionary_chart.png) | ![Learn ISL Video Tutorials](./outputs/output_learn_isl_videos.png) |
+
+---
+
 ## System Architecture & Module Mapping
 | Layer / Module | Component / File | Function & Role |
 | :--- | :--- | :--- |
@@ -47,6 +58,7 @@ Communication between Deaf citizens who use **Indian Sign Language (ISL)** as th
 
 ## Repository Contents
 - `Indian_Sign_Language_Translator_Project_Report.pdf` — Complete 24-page AID151 project report.
+- `outputs/` — Live working output screenshots of the ISL Translator application.
 - `index.html` — Static interactive GitHub Pages showcase & ISL simulator.
 - `app.py`, `run_production.py`, `ai_service/`, `templates/`, `static/` — Complete Flask application, models, and frontend assets.
 

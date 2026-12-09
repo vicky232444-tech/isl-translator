@@ -115,6 +115,12 @@ input[type="text"]:focus{border-color:var(--bl)}
 .step h4{font-size:13px;margin:4px 0}
 .step p{font-size:11.5px;color:var(--mt);line-height:1.45}
 
+.output-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(max-width:680px){.output-grid{grid-template-columns:1fr}}
+.output-item{background:var(--p2);border:1px solid var(--bd);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.output-item img{width:100%;height:215px;object-fit:cover;display:block;border-bottom:1px solid var(--bd);background:#070b14}
+.output-item span{padding:9px 11px;font-size:12px;font-weight:600;color:#e2e8f0}
+
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:left}
 th{color:var(--bl);font-weight:700;background:rgba(56,189,248,.06)}
@@ -216,6 +222,33 @@ th{color:var(--bl);font-weight:700;background:rgba(56,189,248,.06)}
       <div class="step"><b>STEP 4</b><h4>Confidence Gating</h4><p>Suppresses low-confidence predictions rather than displaying or speaking a wrong word.</p></div>
       <div class="step"><b>STEP 5</b><h4>Sentence Builder</h4><p>Converts stable signs into clean words with space, delete, and Teach-the-AI live retraining.</p></div>
       <div class="step"><b>STEP 6</b><h4>Two-Way Voice &amp; Captions</h4><p>Reads sentences aloud in English or Hindi and renders large hearing replies on screen.</p></div>
+    </div>
+  </div>
+
+  <!-- Output Screenshots -->
+  <div class="card">
+    <div class="card-title">
+      <span>Output — Live Working Application Screenshots</span>
+      <span class="pill" style="font-size:10px">Verified Runtime Output</span>
+    </div>
+    <p class="card-sub">Captured from the running ISL Translator web application showing real-time sign locking, 3D prediction display, bilingual dictionary, and tutorial modules.</p>
+    <div class="output-grid">
+      <div class="output-item">
+        <img src="./outputs/output_live_sign_recognition.png" alt="Live Real-Time Sign Recognition Output">
+        <span>1. Live Sign Detection: EVERYONE / सब लोग (65% Confident, Hand Locked)</span>
+      </div>
+      <div class="output-item">
+        <img src="./outputs/output_live_camera_interface.png" alt="Live Camera and 3D Prediction Hologram">
+        <span>2. Live Camera (100 FPS View) &amp; Sentence Communicator</span>
+      </div>
+      <div class="output-item">
+        <img src="./outputs/output_isl_dictionary_chart.png" alt="ISL Dictionary and Presentation Signs Chart">
+        <span>3. ISL Dictionary &amp; Presentation Signs Visual Guide</span>
+      </div>
+      <div class="output-item">
+        <img src="./outputs/output_learn_isl_videos.png" alt="Learn ISL Video Tutorials Module">
+        <span>4. Learn ISL — Curated Video Tutorials Module</span>
+      </div>
     </div>
   </div>
 
