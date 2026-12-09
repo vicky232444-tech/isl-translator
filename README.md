@@ -54,27 +54,6 @@ Communication between Deaf citizens who use **Indian Sign Language (ISL)** as th
 
 ---
 
-## Quick Start Guide
-```bash
-# 1. Clone the repository
-git clone https://github.com/vicky232444-tech/isl-translator.git
-cd isl-translator
-
-# 2. Create and activate Python virtual environment (Python 3.9 - 3.11)
-python -m venv venv
-# Windows:
-.\venv\Scripts\activate
-# Linux/Mac:
-source venv/bin/activate
-
-# 3. Install dependencies and start server
-pip install -r requirements.txt
-python run_production.py
-```
-Open `http://localhost:5000` in your browser.
-
----
-
 ## Team Members (Team Nexora — CSE 1st Year)
 | S.No. | Name | Class Roll No. | University Roll No. | Branch / Year |
 | :---: | :--- | :---: | :---: | :---: |
