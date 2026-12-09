@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Indian Sign Language Translator — Team Nexora (AID151 Showcase)</title>
+<style>
+:root{
+  --bg:#070b14;
+  --panel:#0f172a;
+  --p2:#131c31;
+  --bd:#1e293b;
+  --tx:#f8fafc;
+  --mt:#94a3b8;
+  --gn:#10b981;
+  --bl:#38bdf8;
+  --am:#f59e0b;
+  --rd:#f43f5e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  background:radial-gradient(circle at top,#0f1b33 0%,var(--bg) 65%);
+  color:var(--tx);
+  padding:20px 16px 40px;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+}
+.wrap{width:100%;max-width:960px;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.brand h1{
+  font-size:22px;font-weight:800;letter-spacing:-.02em;
+  background:linear-gradient(90deg,#f8fafc,#38bdf8,#10b981);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.brand p{font-size:12.5px;color:var(--mt);margin-top:4px;line-height:1.45}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{
+  font-size:11px;font-weight:600;padding:5px 11px;border-radius:999px;
+  background:rgba(16,185,129,.12);color:var(--gn);
+  border:1px solid rgba(16,185,129,.35);display:inline-flex;align-items:center;gap:6px;
+}
+.pill.blue{background:rgba(56,189,248,.12);color:var(--bl);border-color:rgba(56,189,248,.35)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:bl 1.4s infinite}
+@keyframes bl{0%,100%{opacity:1}50%{opacity:.3}}
+
+.hero-bar{
+  background:linear-gradient(90deg,rgba(16,185,129,.14),rgba(56,189,248,.12));
+  border:1px solid rgba(16,185,129,.4);border-radius:14px;padding:14px 18px;
+  display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;
+}
+.hero-info{display:flex;flex-direction:column;gap:4px}
+.hero-info strong{font-size:14.5px;color:#f8fafc}
+.hero-info span{font-size:12.5px;color:#cbd5e1}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap}
+.btn{
+  border:none;border-radius:10px;padding:9px 14px;font-size:12.5px;font-weight:700;
+  cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:.15s ease;
+}
+.btn-primary{background:linear-gradient(135deg,#10b981,#059669);color:#04130d}
+.btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.btn-outline{background:var(--p2);color:var(--tx);border:1px solid var(--bd)}
+.btn-outline:hover{border-color:var(--bl);color:var(--bl)}
+
+.grid-2{display:grid;grid-template-columns:1.15fr .85fr;gap:16px}
+@media(max-width:780px){.grid-2{grid-template-columns:1fr}}
+
+.card{
+  background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:16px;
+  display:flex;flex-direction:column;gap:12px;
+}
+.card-title{font-size:14px;font-weight:700;color:#f8fafc;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card-sub{font-size:12px;color:var(--mt)}
+
+.sign-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:540px){.sign-grid{grid-template-columns:repeat(2,1fr)}}
+.sign-btn{
+  background:var(--p2);border:1px solid var(--bd);border-radius:10px;padding:8px;
+  cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;
+  color:var(--tx);transition:.15s ease;
+}
+.sign-btn:hover,.sign-btn.active{border-color:var(--gn);background:rgba(16,185,129,.12);transform:translateY(-1px)}
+.sign-btn img{width:100%;height:70px;object-fit:cover;border-radius:7px;background:#070b14}
+.sign-btn span{font-size:11.5px;font-weight:700}
+.sign-btn small{font-size:10px;color:var(--mt)}
+
+.preview-box{
+  background:var(--p2);border:1px solid var(--bd);border-radius:12px;padding:12px;
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+}
+.preview-box img{width:110px;height:86px;object-fit:cover;border-radius:9px;border:1px solid var(--bd)}
+.meter-bg{width:100%;height:8px;background:#070b14;border-radius:999px;overflow:hidden;margin-top:6px}
+.meter-fill{height:100%;background:linear-gradient(90deg,#38bdf8,#10b981);border-radius:999px;transition:width .25s ease}
+
+.sentence-box{
+  background:#070b14;border:1px solid var(--bd);border-radius:10px;padding:12px;
+  min-height:56px;font-size:16px;font-weight:700;color:#e2e8f0;letter-spacing:.01em;
+}
+.reply-caption{
+  background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.35);border-radius:10px;
+  padding:14px;font-size:18px;font-weight:700;color:#f8fafc;min-height:70px;
+  display:flex;align-items:center;justify-content:center;text-align:center;
+}
+input[type="text"],select{
+  width:100%;background:#070b14;color:var(--tx);border:1px solid var(--bd);
+  border-radius:9px;padding:9px 11px;font-size:13px;outline:none;
+}
+input[type="text"]:focus{border-color:var(--bl)}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:680px){.steps{grid-template-columns:1fr}}
+.step{background:var(--p2);border:1px solid var(--bd);border-radius:10px;padding:12px}
+.step b{color:var(--bl);font-size:12px}
+.step h4{font-size:13px;margin:4px 0}
+.step p{font-size:11.5px;color:var(--mt);line-height:1.45}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:left}
+th{color:var(--bl);font-weight:700;background:rgba(56,189,248,.06)}
+.footer{text-align:center;font-size:11.5px;color:var(--mt);padding-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Header -->
+  <div class="top">
+    <div class="brand">
+      <h1>Indian Sign Language (ISL) Real-Time Translator</h1>
+      <p>
+        Innovation &amp; Design Thinking Lab (AID151) • Session 2026–2027 • Team Nexora<br>
+        GNIOT Engineering Institute, Greater Noida (AKTU, Lucknow) • Guide: Mrs. Vivekta Singh
+      </p>
+    </div>
+    <div class="row">
+      <span class="pill"><span class="dot"></span> 60-Class Landmark AI</span>
+      <span class="pill blue">EN + HI Two-Way Mode</span>
+    </div>
+  </div>
+
+  <!-- Action Bar -->
+  <div class="hero-bar">
+    <div class="hero-info">
+      <strong>Interactive Static Showcase &amp; Project Archive</strong>
+      <span>Test simulated ISL gesture-to-speech &amp; two-way caption reply below, or launch the full webcam Flask app.</span>
+    </div>
+    <div class="btn-group">
+      <a class="btn btn-primary" href="https://isl-translator-2oso.onrender.com" target="_blank" rel="noopener">Open Live Webcam App</a>
+      <a class="btn btn-outline" href="./Indian_Sign_Language_Translator_Project_Report.pdf" target="_blank">Project Report PDF</a>
+      <a class="btn btn-outline" href="https://github.com/vicky232444-tech/isl-translator" target="_blank" rel="noopener">GitHub Repo</a>
+    </div>
+  </div>
+
+  <!-- Interactive Two-Way Simulator -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">
+        <span>1. ISL Gesture Recognition Simulator (Model A + B)</span>
+        <select id="langSelect" style="width:auto;padding:5px 9px;font-size:11.5px">
+          <option value="en">Speech: English</option>
+          <option value="hi">Speech: Hindi</option>
+        </select>
+      </div>
+      <p class="card-sub">Click any ISL gesture from the repository dictionary to simulate MediaPipe 21-keypoint detection and sentence building.</p>
+
+      <div class="sign-grid" id="signGrid"></div>
+
+      <div class="preview-box" id="previewBox">
+        <img id="previewImg" src="./static/words/hello.jpg" alt="ISL Sign Preview">
+        <div style="flex:1;min-width:160px">
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700">
+            <span id="predLabel">HELLO (नमस्ते)</span>
+            <span id="predConf" style="color:var(--gn)">96.4%</span>
+          </div>
+          <div class="meter-bg"><div class="meter-fill" id="confBar" style="width:96.4%"></div></div>
+          <p style="font-size:11px;color:var(--mt);margin-top:6px" id="predMeta">MediaPipe 21-point landmark match passed confidence gate</p>
+        </div>
+      </div>
+
+      <div class="sentence-box" id="sentenceBox">HELLO</div>
+      <div class="row">
+        <button class="btn btn-primary" onclick="speakSentence()">Speak Sentence</button>
+        <button class="btn btn-outline" onclick="clearSentence()">Clear</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>2. Two-Way Hearing Reply Panel</span>
+        <span class="pill blue" style="font-size:10px">Deaf-Accessible Captions</span>
+      </div>
+      <p class="card-sub">The hearing person types (or speaks in the full app) a response below. It appears in large high-contrast captions for the Deaf user.</p>
+
+      <input type="text" id="replyInput" placeholder="Type reply (e.g. Room 204 is on the second floor)..." value="Please wait 2 minutes, doctor is ready.">
+      <div class="row">
+        <button class="btn btn-primary" onclick="updateReply()">Show Large Caption</button>
+        <button class="btn btn-outline" onclick="quickReply('Total bill is ₹150.')">Quick: Bill</button>
+        <button class="btn btn-outline" onclick="quickReply('How can I help you today?')">Quick: Help</button>
+      </div>
+
+      <div class="reply-caption" id="replyCaption">Please wait 2 minutes, doctor is ready.</div>
+
+      <div style="background:var(--p2);border:1px solid var(--bd);border-radius:10px;padding:11px;font-size:11.5px;color:var(--mt);line-height:1.5">
+        <strong style="color:var(--tx)">Privacy Architecture:</strong> Live camera frames are processed locally via MediaPipe landmarks. No raw camera video is stored on any server, aligning with India’s DPDP Act, 2023.
+      </div>
+    </div>
+  </div>
+
+  <!-- Six-Step Pipeline -->
+  <div class="card">
+    <div class="card-title">Six-Step Browser Processing Pipeline</div>
+    <div class="steps">
+      <div class="step"><b>STEP 1</b><h4>Webcam Capture</h4><p>Front/rear browser WebRTC video input with zero specialized glove or depth hardware.</p></div>
+      <div class="step"><b>STEP 2</b><h4>Landmark Detection</h4><p>MediaPipe extracts hand, pose &amp; face keypoints invariant to lighting &amp; skin tone.</p></div>
+      <div class="step"><b>STEP 3</b><h4>60-Class Inference</h4><p>Model A handles static letters/numbers (`1–9`, `A–Z`) while Model B tracks moving words.</p></div>
+      <div class="step"><b>STEP 4</b><h4>Confidence Gating</h4><p>Suppresses low-confidence predictions rather than displaying or speaking a wrong word.</p></div>
+      <div class="step"><b>STEP 5</b><h4>Sentence Builder</h4><p>Converts stable signs into clean words with space, delete, and Teach-the-AI live retraining.</p></div>
+      <div class="step"><b>STEP 6</b><h4>Two-Way Voice &amp; Captions</h4><p>Reads sentences aloud in English or Hindi and renders large hearing replies on screen.</p></div>
+    </div>
+  </div>
+
+  <!-- Team Members -->
+  <div class="card">
+    <div class="card-title">Team Members — Team Nexora (B.Tech CSE 1st Year, GNIOT)</div>
+    <table>
+      <thead>
+        <tr><th>S.No.</th><th>Student Name</th><th>Class Roll No.</th><th>University Roll No.</th><th>Branch / Year</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1</td><td>Neha Rajput</td><td>34</td><td>2601929</td><td>CSE / 1st Year</td></tr>
+        <tr><td>2</td><td>Aryan Singh</td><td>18</td><td>2602027</td><td>CSE / 1st Year</td></tr>
+        <tr><td>3</td><td>Shalini Chaudhary</td><td>51</td><td>2600646</td><td>CSE / 1st Year</td></tr>
+        <tr><td>4</td><td>Neha Kumari</td><td>33</td><td>2602365</td><td>CSE / 1st Year</td></tr>
+        <tr><td>5</td><td>Pravin Kumar Mishra</td><td>40</td><td>2600639</td><td>CSE / 1st Year</td></tr>
+        <tr><td>6</td><td>Saket Pandey</td><td>47</td><td>2600652</td><td>CSE / 1st Year</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    Innovation &amp; Design Thinking Lab (AID151) • Mentor: Mrs. Vivekta Singh • GNIOT Engineering Institute, Greater Noida
+  </div>
+</div>
+
+<script>
+const SIGNS = [
+  { key: 'HELLO', hi: 'नमस्ते', img: './static/words/hello.jpg', conf: 96.4 },
+  { key: 'HELP', hi: 'मदद', img: './static/words/help.jpg', conf: 94.8 },
+  { key: 'WATER', hi: 'पानी', img: './static/words/water.jpg', conf: 95.2 },
+  { key: 'FOOD', hi: 'खाना', img: './static/words/food.jpg', conf: 93.7 },
+  { key: 'THANK YOU', hi: 'धन्यवाद', img: './static/words/thank_you.jpg', conf: 97.1 },
+  { key: 'PLEASE', hi: 'कृपया', img: './static/words/please.jpg', conf: 92.5 },
+  { key: 'HOSPITAL', hi: 'अस्पताल', img: './static/words/hospital.jpg', conf: 91.9 },
+  { key: 'YES', hi: 'हाँ', img: './static/words/yes.jpg', conf: 96.0 },
+];
+
+let words = ['HELLO'];
+
+function renderSigns() {
+  const grid = document.getElementById('signGrid');
+  grid.innerHTML = SIGNS.map((s, idx) => `
+    <button class="sign-btn ${idx === 0 ? 'active' : ''}" onclick="selectSign(${idx}, this)">
+      <img src="${s.img}" alt="${s.key}">
+      <span>${s.key}</span>
+      <small>${s.hi}</small>
+    </button>
+  `).join('');
+}
+
+function selectSign(idx, el) {
+  document.querySelectorAll('.sign-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  const s = SIGNS[idx];
+  const lang = document.getElementById('langSelect').value;
+  document.getElementById('previewImg').src = s.img;
+  document.getElementById('predLabel').textContent = `${s.key} (${s.hi})`;
+  document.getElementById('predConf').textContent = `${s.conf}%`;
+  document.getElementById('confBar').style.width = `${s.conf}%`;
+  words.push(lang === 'hi' ? s.hi : s.key);
+  document.getElementById('sentenceBox').textContent = words.join(' ');
+}
+
+function speakSentence() {
+  const txt = document.getElementById('sentenceBox').textContent.trim();
+  if (!txt || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(txt);
+  u.lang = document.getElementById('langSelect').value === 'hi' ? 'hi-IN' : 'en-IN';
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(u);
+}
+
+function clearSentence() {
+  words = [];
+  document.getElementById('sentenceBox').textContent = 'Click signs above to build a sentence...';
+}
+
+function updateReply() {
+  const val = document.getElementById('replyInput').value.trim();
+  if (val) document.getElementById('replyCaption').textContent = val;
+}
+
+function quickReply(msg) {
+  document.getElementById('replyInput').value = msg;
+  document.getElementById('replyCaption').textContent = msg;
+}
+
+renderSigns();
+</script>
+</body>
+</html>
